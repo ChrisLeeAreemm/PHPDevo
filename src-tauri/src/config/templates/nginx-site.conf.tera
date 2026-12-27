@@ -1,0 +1,41 @@
+# PHPDevo generated for site "{{ site.name }}" ({{ site.kind }}) — edits will be overwritten
+{% for b in blocks %}
+server {
+    listen {{ b.port }}{% if b.ssl %} ssl{% endif %};
+{% if b.ssl %}    ssl_certificate "{{ cert_path }}";
+    ssl_certificate_key "{{ key_path }}";
+    ssl_protocols TLSv1.2 TLSv1.3;
+{% endif %}    server_name {{ site.hosts | join(sep=" ") }};
+{% if b.redirect %}    return 302 {{ b.redirect }};
+{% else %}
+    root "{{ root_slashes }}";
+    index index.php index.html index.htm;
+
+    {% if site.access_log %}{% if site.log_daily %}access_log logs/{{ site.id }}.$phpdevo_logdate.access.log;{% else %}access_log logs/{{ site.id }}.access.log;{% endif %}
+    {% endif %}{% if site.error_log %}error_log  logs/{{ site.id }}.error.log;
+{% endif %}
+    {% if site.kind == "php" %}
+    # 多版本切换：只改这一行 include，然后 nginx -s reload
+    include conf.d/php/enable-php-{{ php_ver_no_dot }}.conf;
+    {% endif %}
+
+    {% if site.autoindex %}autoindex on;
+    {% endif %}{% if site.gzip %}gzip on;
+    gzip_min_length 1024;
+    gzip_types text/plain text/css text/xml application/javascript application/json image/svg+xml;
+    {% endif %}
+    # 伪静态
+    {{ rewrite_block }}
+
+    {% if site.page_cache %}
+    # 静态资源缓存 7 天
+    location ~* \.(?:css|js|jpg|jpeg|png|gif|ico|svg|woff2?)$ {
+        expires 7d;
+        access_log off;
+        try_files $uri =404;
+    }
+    {% endif %}
+    location ~ /\.(?!well-known) { deny all; }
+{% endif %}
+}
+{% endfor %}

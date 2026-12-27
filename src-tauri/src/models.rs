@@ -1,0 +1,325 @@
+//! IPC 数据结构（与前端 `src/types/models.ts` 一一对应）。
+
+use std::collections::BTreeMap;
+
+use serde::{Deserialize, Serialize};
+
+use crate::hosts::HostsEntry;
+use crate::sites::{CliRuntimeChoice, Site};
+use crate::state::{Paths, Settings};
+use crate::supervisor::ProcId;
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PathsInfo {
+    pub root: String,
+    pub runtime: String,
+    pub servers: String,
+    pub config: String,
+    pub data: String,
+    pub logs: String,
+    pub cache: String,
+    pub state: String,
+}
+
+impl From<&Paths> for PathsInfo {
+    fn from(p: &Paths) -> Self {
+        PathsInfo {
+            root: p.root.to_string_lossy().to_string(),
+            runtime: p.runtime.to_string_lossy().to_string(),
+            servers: p.servers.to_string_lossy().to_string(),
+            config: p.config.to_string_lossy().to_string(),
+            data: p.data.to_string_lossy().to_string(),
+            logs: p.logs.to_string_lossy().to_string(),
+            cache: p.cache.to_string_lossy().to_string(),
+            state: p.state.to_string_lossy().to_string(),
+        }
+    }
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct AppInfo {
+    pub name: String,
+    pub version: String,
+    pub exe: String,
+    pub paths: PathsInfo,
+    /// `appdata` | `portable` | `custom`
+    pub mode: String,
+    pub os_build: u32,
+    pub vcredist: Option<String>,
+    pub wsl2: bool,
+    pub settings: Settings,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PrereqReport {
+    pub os_ok: bool,
+    pub vcredist_ok: bool,
+    pub vcredist_version: Option<String>,
+    pub os_build: u32,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RuntimeStatus {
+    pub id: String,
+    /// 变体键（如 php: "8.3"；单版本: manifest version）
+    pub version: String,
+    /// 完整版本号（如 "8.3.38"）
+    pub display_version: String,
+    pub installed: bool,
+    pub installing: bool,
+    pub installed_at: Option<String>,
+    pub target: String,
+    pub kind: String,
+    pub group: String,
+    pub description: String,
+    /// 当前生效的下载源地址（自定义优先，否则为内置清单主地址）
+    pub download_url: String,
+    /// 是否使用了用户自定义下载源
+    pub download_customized: bool,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct InstallTicket {
+    pub ticket: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct InstallReport {
+    pub id: String,
+    pub version: String,
+    pub path: String,
+    pub sha256: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ServiceStatus {
+    pub id: ProcId,
+    /// `running` | `stopped` | `exited` | `stopping`
+    pub state: String,
+    pub pid: Option<u32>,
+    pub exit_code: Option<u32>,
+    pub started_at: Option<String>,
+    pub log_id: String,
+    /// 展示名（Nginx / PHP 8.3 FastCGI / MySQL ...）
+    pub label: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ReloadReport {
+    pub checked: bool,
+    pub ok: bool,
+    pub output: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PhpVersion {
+    pub version: String,
+    pub installed: bool,
+    pub port: u16,
+    pub running: bool,
+    pub extensions: BTreeMap<String, bool>,
+    pub ini_path: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PhpExtension {
+    pub name: String,
+    pub title: String,
+    pub description: String,
+    pub zend: bool,
+    /// 是否属于「常用可下载扩展」
+    pub recommended: bool,
+    /// 是否为 PHP 默认自带并已启用
+    pub bundled: bool,
+    pub installed: bool,
+    pub enabled: bool,
+    pub downloadable: bool,
+    pub version: Option<String>,
+    pub size: Option<u64>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct CliPhpStatus {
+    pub selected: String,
+    pub effective: Option<String>,
+    pub effective_display: Option<String>,
+    pub installed: Vec<String>,
+    pub bin_dir: String,
+    pub shim_ready: bool,
+    pub path_enabled: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DiskInfo {
+    pub mount: String,
+    pub total: u64,
+    pub used: u64,
+    pub free: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SystemResources {
+    pub cpu_usage: f32,
+    pub cpu_name: String,
+    pub memory_total: u64,
+    pub memory_used: u64,
+    pub disks: Vec<DiskInfo>,
+    pub gpus: Vec<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct PhpIniDiff {
+    pub version: String,
+    pub ext: String,
+    pub enabled: bool,
+    pub added: Vec<String>,
+    pub removed: Vec<String>,
+    pub path: String,
+    pub note: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RuntimeConfigFile {
+    pub id: String,
+    pub title: String,
+    pub path: String,
+    pub exists: bool,
+    pub customized: bool,
+    pub size: u64,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RuntimeConfigGroup {
+    pub runtime_id: String,
+    pub runtime_label: String,
+    /// 变体键（php: 8.3；mysql: 5.7/8.4；单版本: 版本号）
+    pub version: String,
+    pub display_version: String,
+    /// 对应运行时分类：php / web / db / redis / tools / system
+    pub category: String,
+    pub files: Vec<RuntimeConfigFile>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct RuntimeConfigContent {
+    pub path: String,
+    pub content: String,
+    pub customized: bool,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HostsStatus {
+    pub writable: bool,
+    pub managed_entries: Vec<HostsEntry>,
+    /// 待写入：期望中有、标记块中缺失的条目（仅新增差异）
+    pub pending_entries: Vec<HostsEntry>,
+    /// 待移除：标记块中有、期望中已不存在的条目（删除站点 / 修改域名后的旧域名）
+    pub obsolete_entries: Vec<HostsEntry>,
+    pub hosts_path: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct HostsSyncResult {
+    pub ok: bool,
+    pub written: usize,
+    pub backup_path: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct LogFile {
+    pub id: String,
+    pub path: String,
+    pub size: u64,
+    pub modified_at: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct ProjectDetection {
+    pub path: String,
+    /// `webman` | `unknown`
+    pub framework: String,
+    /// `workerman` | `unknown`
+    pub driver: String,
+    pub php_constraint: Option<String>,
+    pub port: u16,
+    pub has_windows_launcher: bool,
+    pub launch_script: String,
+    pub workerman_version: Option<String>,
+    pub warnings: Vec<String>,
+    pub suggested_runtime: Option<CliRuntimeChoice>,
+    pub fallback_hint: Option<String>,
+    pub required_php: Option<String>,
+}
+
+#[derive(Clone, Debug, Deserialize)]
+pub struct ImportOptions {
+    #[serde(default)]
+    pub runtime: CliRuntimeChoice,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ImportOutcome {
+    pub site: Option<Site>,
+    pub need_install: Option<String>,
+    pub fallback_hint: Option<String>,
+    pub warnings: Vec<String>,
+    pub detection: ProjectDetection,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ComposerResult {
+    pub code: i32,
+    pub output_tail: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ComposerOutput {
+    pub site_id: String,
+    pub stream: String,
+    pub line: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct DownloadProgress {
+    pub id: String,
+    pub received: u64,
+    pub total: Option<u64>,
+    /// `download` | `verify` | `extract`
+    pub phase: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct Notice {
+    pub level: String,
+    pub title: String,
+    pub message: String,
+    pub action: Option<String>,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SystemService {
+    pub name: String,
+    pub kind: String,
+    pub installed: bool,
+    pub state: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ServiceTaskResult {
+    pub ok: bool,
+    pub message: String,
+    pub output: String,
+}
+
+#[derive(Clone, Debug, Serialize, Deserialize)]
+pub struct RecoveryReport {
+    pub detected_at: String,
+    pub procs: Vec<String>,
+    pub message: String,
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct ActionResult {
+    pub ok: bool,
+    pub message: String,
+}

@@ -1,0 +1,81 @@
+name: Release
+
+# 开源免费（GPL-3.0）：正式发布由维护者使用本地 scripts/release-local.sh 完成
+# （签名构建 → 生成 latest.json → GitHub Release → Cloudflare Pages 镜像）。
+# 本工作流保留为手动备用：如需由 Actions 构建发布，请先在仓库 Secrets 配置
+# TAURI_SIGNING_PRIVATE_KEY / TAURI_SIGNING_PRIVATE_KEY_PASSWORD，以及
+# CLOUDFLARE_API_TOKEN / CLOUDFLARE_ACCOUNT_ID（Pages 镜像）。
+on:
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: windows-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          cache: npm
+
+      - name: Setup Rust (stable)
+        uses: dtolnay/rust-toolchain@stable
+
+      - name: Rust cache
+        uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+
+      - name: Install frontend dependencies
+        run: npm ci
+
+      - name: Build NSIS installer (signed for updater)
+        shell: bash
+        env:
+          TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+          TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+        run: npx tauri build --bundles nsis
+
+      - name: Prepare release assets
+        shell: bash
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="v$VERSION"
+          NOTES=$(git tag -l --format='%(contents)' "$TAG" 2>/dev/null || true)
+          if [ -z "$NOTES" ]; then NOTES=$(git log -1 --pretty=%B); fi
+          printf '%s\n' "$NOTES" > RELEASE_NOTES.md
+          python scripts/make_release.py --version "$VERSION" --notes-file RELEASE_NOTES.md --out dist-release
+
+      - name: Deploy Cloudflare Pages mirror (keeps primary latest.json in sync)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "缺少 CLOUDFLARE_API_TOKEN：CI 发布需同时更新 Pages 镜像；请配置 secrets 或使用本地 scripts/release-local.sh" >&2
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy dist-release/pages --project-name phpdevo-releases --branch main --commit-dirty=true
+
+      - name: Publish GitHub Release (primary updater endpoint)
+        shell: bash
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION=$(node -p "require('./src-tauri/tauri.conf.json').version")
+          TAG="v$VERSION"
+          EXE="src-tauri/target/release/bundle/nsis/PHPDevo_${VERSION}_x64-setup.exe"
+          SIG="${EXE}.sig"
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$EXE" "$SIG" dist-release/github/latest.json --clobber
+            gh release edit "$TAG" --notes-file RELEASE_NOTES.md
+          else
+            gh release create "$TAG" "$EXE" "$SIG" dist-release/github/latest.json \
+              --title "PHPDevo v${VERSION}" --notes-file RELEASE_NOTES.md --target "$GITHUB_SHA"
+          fi

@@ -1,0 +1,16 @@
+# PHPDevo generated
+[mysqld]
+{% if native_auth %}mysql_native_password=ON
+authentication_policy=mysql_native_password,,
+{% endif %}basedir="{{ runtime_dir }}/{{ name }}/"
+datadir="{{ data_dir }}/{{ data_leaf }}/"
+port={{ port }}
+bind-address=127.0.0.1
+character-set-server=utf8mb4
+collation-server=utf8mb4_general_ci
+default-storage-engine=INNODB
+log-error="{{ logs_dir }}/{{ name }}/error.log"
+pid-file="{{ state_dir }}/{{ name }}.pid"
+[client]
+port={{ port }}
+default-character-set=utf8mb4

@@ -1,0 +1,25 @@
+# PHPDevo php.ini 生成参数（随工具发布，用户可在设置中覆盖 core 项）
+# 说明：TOML 中 `cgi.force_redirect = "0"` 会被解析为嵌套表，渲染时按点号展平为同名键。
+# 多值键 extension / zend_extension 用数组表达（TOML 不允许同名键重复）。
+# 需要保留双引号的 php.ini 值用 TOML 单引号字面量书写，例如 '"Asia/Shanghai"'。
+[core]
+extension_dir = '"{{ROOT}}/runtime/php/{{VER}}/ext"'
+date.timezone = '"Asia/Shanghai"'
+memory_limit = '"256M"'
+upload_max_filesize = '"64M"'
+post_max_size = '"64M"'
+max_execution_time = '"300"'
+session.save_path = '"{{ROOT}}/data/php-session"'
+upload_tmp_dir = '"{{ROOT}}/data/php-tmp"'
+cgi.force_redirect = "0"
+cgi.fix_pathinfo = "1"
+fastcgi.impersonate = "1"
+opcache.enable = "1"
+curl.cainfo = '"{{ROOT}}/config/certs/cacert.pem"'
+openssl.cafile = '"{{ROOT}}/config/certs/cacert.pem"'
+
+[extensions]
+load = ["curl", "fileinfo", "gd", "mbstring", "mysqli", "openssl", "pdo_mysql", "zip"]
+
+[zend_extensions]
+load = ["opcache"]

@@ -1,0 +1,1 @@
+{"default":{"identifier":"default","description":"PHPDevo 主窗口最小权限：不开放 shell 执行，所有系统操作经 Rust IPC 命令","local":true,"windows":["main"],"permissions":["core:default","opener:default","dialog:default","updater:default","process:allow-restart"]}}

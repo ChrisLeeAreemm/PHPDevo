@@ -1,0 +1,48 @@
+# PHPDevo generated for site "{{ site.name }}" ({{ site.kind }})
+# >>> PHPDevo site {{ site.id }} >>>
+{% if http_redirect_port %}<VirtualHost *:{{ http_redirect_port }}>
+    ServerName {{ site_host }}
+{% if site.hosts | length > 1 %}    ServerAlias {{ site.hosts | slice(start=1) | join(sep=" ") }}
+{% endif %}    Redirect temp / {{ redirect_url }}
+</VirtualHost>
+{% endif %}<VirtualHost *:{{ listen_port }}>
+    ServerName {{ site_host }}
+{% if site.hosts | length > 1 %}    ServerAlias {{ site.hosts | slice(start=1) | join(sep=" ") }}
+{% endif %}{% if ssl %}    SSLEngine on
+    SSLCertificateFile "{{ cert_path }}"
+    SSLCertificateKeyFile "{{ key_path }}"
+{% endif %}    DocumentRoot "{{ root_slashes }}"
+    <Directory "{{ root_slashes }}">
+        Options {% if site.autoindex %}Indexes {% endif %}FollowSymLinks
+        AllowOverride All
+        Require all granted
+    </Directory>
+    {% if site.kind == "php" %}
+    # 多版本切换：只改此端口，然后重启 Apache（非服务模式 = 重启进程）
+    # 阶段 0 实测（Windows Apache 2.4.72）：SetHandler handler 模式会把 "proxy:" 前缀带入
+    # SCRIPT_FILENAME，必须用 ProxyFCGISetEnvIf 还原为真实磁盘路径（带结尾斜杠避免端口后粘连盘符）
+    <FilesMatch \.php$>
+        SetHandler "proxy:fcgi://127.0.0.1:{{ php_port }}/"
+        ProxyFCGISetEnvIf "true" SCRIPT_FILENAME "%{DOCUMENT_ROOT}%{reqenv:SCRIPT_NAME}"
+    </FilesMatch>
+    {% endif %}
+{{ rewrite_block }}
+    {% if site.page_cache %}
+    <IfModule mod_expires.c>
+        ExpiresActive On
+        <FilesMatch "\.(css|js|jpg|jpeg|png|gif|ico|svg|woff2?)$">
+            ExpiresDefault "access plus 7 days"
+        </FilesMatch>
+    </IfModule>
+    {% endif %}
+    {% if site.gzip %}
+    <IfModule mod_deflate.c>
+        AddOutputFilterByType DEFLATE text/html text/plain text/css text/xml application/javascript application/json image/svg+xml
+    </IfModule>
+    {% endif %}
+
+    {% if site.error_log %}ErrorLog "{{ logs_dir }}/{{ site.id }}.error.log"
+    {% endif %}{% if site.access_log %}{% if site.log_daily %}CustomLog "|{{ rotatelogs }} -l {{ logs_dir }}/{{ site.id }}.access.%Y%m%d.log 86400" combined
+    {% else %}CustomLog "{{ logs_dir }}/{{ site.id }}.access.log" combined
+    {% endif %}{% endif %}</VirtualHost>
+# <<< PHPDevo site {{ site.id }} <<<

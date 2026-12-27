@@ -1,0 +1,19 @@
+# >>> PHPDevo managed directives >>>
+ServerRoot "{{ server_root }}"
+Listen {{ listen_port }}
+{% for p in extra_listens %}Listen {{ p }}
+{% endfor %}ServerName localhost
+PidFile "{{ logs_dir }}/httpd.pid"
+ErrorLog "{{ logs_dir }}/error.log"
+CustomLog "{{ logs_dir }}/access.log" common
+DocumentRoot "{{ www_dir }}"
+<Directory "{{ www_dir }}">
+    Options Indexes FollowSymLinks
+    AllowOverride All
+    Require all granted
+</Directory>
+DirectoryIndex index.php index.html index.htm
+EnableSendfile Off
+EnableMMAP Off
+Include "{{ vhosts_file }}"
+# <<< PHPDevo managed directives <<<

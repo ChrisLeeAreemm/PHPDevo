@@ -1,0 +1,5 @@
+@echo off
+rem PHPDevo generated — uses the default PHP version; not added to PATH
+set COMPOSER_HOME={{ data_dir_win }}\composer
+set COMPOSER_CACHE_DIR={{ data_dir_win }}\composer\cache
+"{{ php_exe_win }}" -d memory_limit=2G "{{ composer_phar_win }}" %*

@@ -1,0 +1,496 @@
+{
+  "manifest_version": 1,
+  "updated_at": "2026-12-24",
+  "extensions": {
+    "redis": {
+      "title": "Redis",
+      "description": "连接 Redis 缓存与队列",
+      "zend": false,
+      "dll": "php_redis.dll",
+      "versions": {
+        "7.2": {
+          "version": "5.3.2",
+          "file": "php_redis-5.3.2-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/5.3.2/php_redis-5.3.2-7.2-nts-vc15-x64.zip",
+          "sha256": "16f32818ce94567e9d24d85003590966701b7c969f7a855f804f9af6292cd930",
+          "size": 640450
+        },
+        "7.3": {
+          "version": "5.3.2",
+          "file": "php_redis-5.3.2-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/5.3.2/php_redis-5.3.2-7.3-nts-vc15-x64.zip",
+          "sha256": "ecc85e05844f3d52c6830a8f93c4afacc38e5d97255a217401480810402d0429",
+          "size": 659452
+        },
+        "7.4": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-7.4-nts-vc15-x64.zip",
+          "sha256": "701790ba8af39f959c39a6d583b6f79a411cb710b6f0c586da263355abd75a79",
+          "size": 846968
+        },
+        "8.1": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.1-nts-vs16-x64.zip",
+          "sha256": "de580e446c6d1c903a99781749f1402102d26bc7da2f3b0a3638a6b685df678c",
+          "size": 870003
+        },
+        "8.2": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.2-nts-vs16-x64.zip",
+          "sha256": "19ddad49f16919f1dabbb9433c4b668062041c11d0f0f6bda911b7af9f491c73",
+          "size": 884674
+        },
+        "8.3": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.3-nts-vs16-x64.zip",
+          "sha256": "2092259f8d87255c409c8f0f343aa9c3ef73147e2b4018c509a2b5f72b5ab2ae",
+          "size": 885719
+        },
+        "8.4": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.4-nts-vs17-x64.zip",
+          "sha256": "55b95d60535cd8ebb9fd9ba8920ef463e44c21fa53e09fe1dfc965ea4de16288",
+          "size": 999735
+        },
+        "8.5": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.5-nts-vs17-x64.zip",
+          "sha256": "908b31727f26911354dde0c773f9b5f2388d49ad6caded236f34d3b4dd87cc26",
+          "size": 993721
+        },
+        "8.6": {
+          "version": "6.4.0",
+          "file": "php_redis-6.4.0-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/redis/6.4.0/php_redis-6.4.0-8.6-nts-vs18-x64.zip",
+          "sha256": "8d697ccb520abe42f0acec1bb8a330301b25def48a84554e2920dcd619dd589f",
+          "size": 1019048
+        }
+      }
+    },
+    "xdebug": {
+      "title": "Xdebug",
+      "description": "PHP 调试与性能分析",
+      "zend": true,
+      "dll": "php_xdebug.dll",
+      "versions": {
+        "7.2": {
+          "version": "3.0.1",
+          "file": "php_xdebug-3.0.1-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.0.1/php_xdebug-3.0.1-7.2-nts-vc15-x64.zip",
+          "sha256": "04bec26df6a8c574e137451a54c7856696b6482e73a28d0575ddfc6145aed326",
+          "size": 495802
+        },
+        "7.3": {
+          "version": "3.0.1",
+          "file": "php_xdebug-3.0.1-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.0.1/php_xdebug-3.0.1-7.3-nts-vc15-x64.zip",
+          "sha256": "3b2c13f836b6017d81dabc3dc64ec08f8f5a876d4488f1792811920f67ddf05a",
+          "size": 502215
+        },
+        "7.4": {
+          "version": "3.0.1",
+          "file": "php_xdebug-3.0.1-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.0.1/php_xdebug-3.0.1-7.4-nts-vc15-x64.zip",
+          "sha256": "67d2846c4f757334de077d8590295679b5d4e42415b00e7a335e260f87001a27",
+          "size": 504785
+        },
+        "8.1": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.1-nts-vs16-x64.zip",
+          "sha256": "c34f067dc09d42146ad0d0662380714d476eda7afc51da2547de67223ab8c2cc",
+          "size": 614429
+        },
+        "8.2": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.2-nts-vs16-x64.zip",
+          "sha256": "78b18873c20e6ac38bbda1b17e272db4ba0c47b1eb99a0179440bd0ea82d8f18",
+          "size": 624513
+        },
+        "8.3": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.3-nts-vs16-x64.zip",
+          "sha256": "9883a4361e2f7208ea15b6dbc66f346f2bb5b9a168384f37c5433833c7420ccd",
+          "size": 621944
+        },
+        "8.4": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.4-nts-vs17-x64.zip",
+          "sha256": "0d8bfc5524343f89caf66f400e63e8bd83fc84dec885b053ec8aabe8945418f4",
+          "size": 847584
+        },
+        "8.5": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.5-nts-vs17-x64.zip",
+          "sha256": "1085ff005c513757f428d3ab792a2d5ce007e382ffef9ef422de347d3bed830d",
+          "size": 841946
+        },
+        "8.6": {
+          "version": "3.5.3",
+          "file": "php_xdebug-3.5.3-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/xdebug/3.5.3/php_xdebug-3.5.3-8.6-nts-vs18-x64.zip",
+          "sha256": "d1c1cd9e627ea9308e95dac926605c176d8f2601a96f738f93ffb424dd132a8f",
+          "size": 872669
+        }
+      }
+    },
+    "imagick": {
+      "title": "Imagick",
+      "description": "图片处理与缩略图生成",
+      "zend": false,
+      "dll": "php_imagick.dll",
+      "versions": {
+        "7.2": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-7.2-nts-vc15-x64.zip",
+          "sha256": "38bb4f91571bc609b628d87c8677dd968ff874d2060ed1185edcd4fbc017c45d",
+          "size": 27864661
+        },
+        "7.3": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-7.3-nts-vc15-x64.zip",
+          "sha256": "bf30367f0f001431c2189f15bb8824aec28fad0d287e04437124f7290bccbe40",
+          "size": 27866851
+        },
+        "8.1": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.1-nts-vs16-x64.zip",
+          "sha256": "7297bd599f58b26ed209f9ffa373f29a2bdf6a88cacd46573ed673fb90071dba",
+          "size": 27747275
+        },
+        "8.2": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.2-nts-vs16-x64.zip",
+          "sha256": "c15582bfbe19abad8a7894965e82f51d6e5c167d1fa3c0876e5dc64573a4daa9",
+          "size": 27753631
+        },
+        "8.3": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.3-nts-vs16-x64.zip",
+          "sha256": "6954c4cd93fb2844616baab9c04a0dd83f3fde19289563f8b693f613b4cc825c",
+          "size": 27753322
+        },
+        "8.4": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.4-nts-vs17-x64.zip",
+          "sha256": "98bd9e5d7355aa8fbc348774613c0ee9844447a3ba5f2565a7aa08486aead541",
+          "size": 30753338
+        },
+        "8.5": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.5-nts-vs17-x64.zip",
+          "sha256": "67ab8675e59cbbbefd3462c91be662670592f5d02d862f5ee480d9e4707b1fc0",
+          "size": 30756391
+        },
+        "8.6": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-8.6-nts-vs18-x64.zip",
+          "sha256": "e662ef44c13fe46d83250d92a68cb699c88e22d60028deb949102621306f7734",
+          "size": 31407358
+        },
+        "7.4": {
+          "version": "3.8.1",
+          "file": "php_imagick-3.8.1-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/imagick/3.8.1/php_imagick-3.8.1-7.4-nts-vc15-x64.zip",
+          "sha256": "ea1e9c2ac2d85f984810a2d6d0b5317088b90af092c19073762e496a6b22ab2e",
+          "size": 27871990
+        }
+      }
+    },
+    "igbinary": {
+      "title": "Igbinary",
+      "description": "二进制序列化（Redis 推荐搭配）",
+      "zend": false,
+      "dll": "php_igbinary.dll",
+      "versions": {
+        "7.2": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-7.2-nts-vc15-x64.zip",
+          "sha256": "69de1dac01b2b21728a40751d960502e27eee265125244572bd59d17dc05da4e",
+          "size": 155498
+        },
+        "7.3": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-7.3-nts-vc15-x64.zip",
+          "sha256": "1e5a9744207d2a067d5892da5a1f09cc8f57e88e16ee949f7eafa3c62f4a885e",
+          "size": 155943
+        },
+        "7.4": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-7.4-nts-vc15-x64.zip",
+          "sha256": "af4e982987ffb90e381b0e6a1eaf7e49b161b87234288078fc311e6ba36d3c9a",
+          "size": 166811
+        },
+        "8.1": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-8.1-nts-vs16-x64.zip",
+          "sha256": "80c541443abc2710ad7229d3043ebf505239be12d379565187b23c68468b0f61",
+          "size": 162277
+        },
+        "8.2": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-8.2-nts-vs16-x64.zip",
+          "sha256": "db52c8314f0f5aec7d4083e6b37f5bfd0c57046197420977778c7481a4444057",
+          "size": 164214
+        },
+        "8.3": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-8.3-nts-vs16-x64.zip",
+          "sha256": "9aeedd333a6d3656789f33f12440bca77dd70502446e4479ef7e3027d13c3934",
+          "size": 164566
+        },
+        "8.4": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-8.4-nts-vs17-x64.zip",
+          "sha256": "380c2d8032fb8c55e01326ebdb66b8855ff8630533811394c4fe2dd8252b81cf",
+          "size": 201129
+        },
+        "8.5": {
+          "version": "3.2.16",
+          "file": "php_igbinary-3.2.16-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/igbinary/3.2.16/php_igbinary-3.2.16-8.5-nts-vs17-x64.zip",
+          "sha256": "093c9816d93c0c537e91d1e67718250f78da79790cdfa05eed14979ae9b010ec",
+          "size": 208845
+        }
+      }
+    },
+    "msgpack": {
+      "title": "Msgpack",
+      "description": "MessagePack 序列化",
+      "zend": false,
+      "dll": "php_msgpack.dll",
+      "versions": {
+        "7.2": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-7.2-nts-vc15-x64.zip",
+          "sha256": "6a24f0f8ba47bc4da5df0927a69a552c436d151b98fbaef0db90cb2b613d6f1b",
+          "size": 146559
+        },
+        "7.3": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-7.3-nts-vc15-x64.zip",
+          "sha256": "e83fdf69ad943309ed01e74ed27d0a79e7548f242ef593f5957c455989e3ef89",
+          "size": 147568
+        },
+        "7.4": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-7.4-nts-vc15-x64.zip",
+          "sha256": "dcd3a80a203e4df89000c20ea931a31b93c0f70285e63ae744a834455a6ca41d",
+          "size": 150399
+        },
+        "8.1": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.1-nts-vs16-x64.zip",
+          "sha256": "117e44b463e332f69c40e4e1ed60feddaf2c7121d4e543d746c59b6ca78ebb03",
+          "size": 140364
+        },
+        "8.2": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.2-nts-vs16-x64.zip",
+          "sha256": "4ec37919417ca8c113052bc3ef72d273ab70d813cf34dd299593924ae9546c51",
+          "size": 142975
+        },
+        "8.3": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.3-nts-vs16-x64.zip",
+          "sha256": "fb8e4a650a4f2123d2696ae6f800b10173bb7ae9c75649f4f2cd051c8b3f97af",
+          "size": 142935
+        },
+        "8.4": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.4-nts-vs17-x64.zip",
+          "sha256": "51a9a827ace110d6dea84bba4c816fee911597aa2ca2f8519cae33db9e318322",
+          "size": 188101
+        },
+        "8.5": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.5-nts-vs17-x64.zip",
+          "sha256": "db69ecbf3bf9523d425cb4cbbb50108a9788b1268b9042436697240b6bb0e849",
+          "size": 188676
+        },
+        "8.6": {
+          "version": "3.0.1",
+          "file": "php_msgpack-3.0.1-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/msgpack/3.0.1/php_msgpack-3.0.1-8.6-nts-vs18-x64.zip",
+          "sha256": "6ea4f2cab27211db1d912f599b6709d3f1c9829efcbf707270f40e684fb6a5f1",
+          "size": 209600
+        }
+      }
+    },
+    "yaml": {
+      "title": "YAML",
+      "description": "YAML 配置解析",
+      "zend": false,
+      "dll": "php_yaml.dll",
+      "versions": {
+        "7.2": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-7.2-nts-vc15-x64.zip",
+          "sha256": "8c5d1512879ed9e2bc4583e9307bea6d411bbab5e0c09d8734483e5e8b98af2b",
+          "size": 1674280
+        },
+        "7.3": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-7.3-nts-vc15-x64.zip",
+          "sha256": "d0095bd57cd59f65b9d00af9b72c962585c91ea4569def2d8308255a9b749468",
+          "size": 1679055
+        },
+        "7.4": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-7.4-nts-vc15-x64.zip",
+          "sha256": "75fc76e63c7dd733a1aadc04813b8938eee61da1d9ff266ff2fef7f4ff8132e9",
+          "size": 1679464
+        },
+        "8.1": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.1-nts-vs16-x64.zip",
+          "sha256": "f5f0eafa0b35b7731c0816371553694b32a849deee6613d2e05e18410903e8bb",
+          "size": 215330
+        },
+        "8.2": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.2-nts-vs16-x64.zip",
+          "sha256": "e6e31353269c6d52bfa3441831f54fec1fedcd300a514f0677a563709be71477",
+          "size": 216622
+        },
+        "8.3": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.3-nts-vs16-x64.zip",
+          "sha256": "9a9c78eeb53d5ca302d2dfb6b36f8506c6e18f6ce97db881e058183e62ce5806",
+          "size": 216602
+        },
+        "8.4": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.4-nts-vs17-x64.zip",
+          "sha256": "54c664647e0586b9052394b7d3199259ca3c948179ea8f9495ca12c7e34b60f2",
+          "size": 1022746
+        },
+        "8.5": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.5-nts-vs17-x64.zip",
+          "sha256": "e4b64979f143ac40f18a82a8a125701e71034f620ebcc4d4b4b8da2d8687eecd",
+          "size": 533724
+        },
+        "8.6": {
+          "version": "2.3.0",
+          "file": "php_yaml-2.3.0-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/yaml/2.3.0/php_yaml-2.3.0-8.6-nts-vs18-x64.zip",
+          "sha256": "b846a5d9aacabdeaaf4d51c9f82cd03d73438d664a02006ebbbe39c7b8f55f9b",
+          "size": 25200003
+        }
+      }
+    },
+    "mongodb": {
+      "title": "MongoDB",
+      "description": "MongoDB 数据库驱动",
+      "zend": false,
+      "dll": "php_mongodb.dll",
+      "versions": {
+        "7.2": {
+          "version": "1.15.0",
+          "file": "php_mongodb-1.15.0-7.2-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/1.15.0/php_mongodb-1.15.0-7.2-nts-vc15-x64.zip",
+          "sha256": "96fa207bbbe051f8ca9d5901712608c3abfbd4b8babe2b83af3547ba3aaa1e61",
+          "size": 2161910
+        },
+        "7.3": {
+          "version": "1.15.0",
+          "file": "php_mongodb-1.15.0-7.3-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/1.15.0/php_mongodb-1.15.0-7.3-nts-vc15-x64.zip",
+          "sha256": "1af6e178777630f1016d3f8f55dfdba08c37f12ded1ed70760b5bae9da4c8e09",
+          "size": 2153019
+        },
+        "7.4": {
+          "version": "1.20.1",
+          "file": "php_mongodb-1.20.1-7.4-nts-vc15-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/1.20.1/php_mongodb-1.20.1-7.4-nts-vc15-x64.zip",
+          "sha256": "15dd8bf4fa476963973d48a1ce71ac60287d74d2160598cfb1cc41af2a70b742",
+          "size": 2775920
+        },
+        "8.1": {
+          "version": "1.20.1",
+          "file": "php_mongodb-1.20.1-8.1-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/1.20.1/php_mongodb-1.20.1-8.1-nts-vs16-x64.zip",
+          "sha256": "e460eb9ce63eff8c382250ffaa3bb7cccb871a8d7db8a525aac16333d48b9df8",
+          "size": 2881694
+        },
+        "8.2": {
+          "version": "2.6.0",
+          "file": "php_mongodb-2.6.0-8.2-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/2.6.0/php_mongodb-2.6.0-8.2-nts-vs16-x64.zip",
+          "sha256": "d94d3647c1d397095c9dcd772663f69834872ee945a9c804517e5aa7b5f7f0fa",
+          "size": 3646502
+        },
+        "8.3": {
+          "version": "2.6.0",
+          "file": "php_mongodb-2.6.0-8.3-nts-vs16-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/2.6.0/php_mongodb-2.6.0-8.3-nts-vs16-x64.zip",
+          "sha256": "5bccb674558edf8f30e76a92c380e3a865e81895b5f67ae0bf08aa372cd78da7",
+          "size": 3652219
+        },
+        "8.4": {
+          "version": "2.6.0",
+          "file": "php_mongodb-2.6.0-8.4-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/2.6.0/php_mongodb-2.6.0-8.4-nts-vs17-x64.zip",
+          "sha256": "e2c44251617c721bd1ee4230c97a5dcbf0e3033da19c82da545bfdf987905a8e",
+          "size": 5347606
+        },
+        "8.5": {
+          "version": "2.6.0",
+          "file": "php_mongodb-2.6.0-8.5-nts-vs17-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/2.6.0/php_mongodb-2.6.0-8.5-nts-vs17-x64.zip",
+          "sha256": "739a18dd7a8ebeaabbf43dd9d6efbac6de9e2009156ae1cb552b2622f6539494",
+          "size": 5357760
+        },
+        "8.6": {
+          "version": "2.6.0",
+          "file": "php_mongodb-2.6.0-8.6-nts-vs18-x64.zip",
+          "url": "https://windows.php.net/downloads/pecl/releases/mongodb/2.6.0/php_mongodb-2.6.0-8.6-nts-vs18-x64.zip",
+          "sha256": "a3a48abc2146249b02f502cde2f10bc98064fdaaf559d9eba412142f3479bfd7",
+          "size": 5289480
+        }
+      }
+    }
+  }
+}

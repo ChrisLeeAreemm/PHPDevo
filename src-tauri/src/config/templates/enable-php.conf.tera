@@ -1,0 +1,16 @@
+# PHPDevo generated — PHP {{ version }} FastCGI on 127.0.0.1:{{ port }}
+# 支持 PATH_INFO（如 /index.php/admin/index/index.html）：拆出脚本与额外路径分别传给 FastCGI
+location ~ \.php(/|$) {
+    fastcgi_split_path_info ^(.+?\.php)(/.*)$;
+    # 注意：这里不能用 try_files $fastcgi_script_name =404（会把 $fastcgi_path_info 清空导致 PATH_INFO 丢失）
+    if (!-f $document_root$fastcgi_script_name) {
+        return 404;
+    }
+    include fastcgi_params;
+    fastcgi_pass   127.0.0.1:{{ port }};
+    fastcgi_index  index.php;
+    fastcgi_param  SCRIPT_FILENAME $document_root$fastcgi_script_name;
+    fastcgi_param  PATH_INFO        $fastcgi_path_info;
+    fastcgi_param  DOCUMENT_ROOT   $document_root;
+    fastcgi_param  REDIRECT_STATUS 200;
+}

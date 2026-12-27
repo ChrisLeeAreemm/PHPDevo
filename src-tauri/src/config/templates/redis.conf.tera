@@ -1,0 +1,8 @@
+# PHPDevo generated
+bind 127.0.0.1
+port {{ port }}
+dir "{{ data_dir }}/"
+dbfilename dump.rdb
+# 开发环境默认不落盘；需要持久化改为 save 900 1
+save ""
+logfile "{{ logs_dir }}/redis/redis.log"

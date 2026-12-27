@@ -1,0 +1,184 @@
+<script setup lang="ts">
+import { computed, onMounted, ref } from 'vue';
+import { useRouter } from 'vue-router';
+import Icon from '../components/Icon.vue';
+import ToggleSwitch from '../components/ToggleSwitch.vue';
+import { useAppStore } from '../stores/app';
+import { useSitesStore } from '../stores/sites';
+import { api } from '../api/ipc';
+import { confirmAction } from '../utils/confirm';
+import {
+  PHP_VERSIONS,
+  SITE_KIND_LABELS,
+  errText,
+  siteUrl,
+  type PhpVersion,
+  type Site,
+} from '../types/models';
+
+const app = useAppStore();
+const sites = useSitesStore();
+const router = useRouter();
+
+const phpVersions = ref<PhpVersion[]>([]);
+const switching = ref<Record<string, boolean>>({});
+const toggling = ref<Record<string, boolean>>({});
+
+onMounted(async () => {
+  await sites.refresh();
+  try {
+    phpVersions.value = await api.phpListVersions();
+  } catch (e) {
+    app.toast('error', '读取 PHP 版本失败', errText(e));
+  }
+});
+
+const installedVersions = computed(() => {
+  const set = new Set(phpVersions.value.filter((p) => p.installed).map((p) => p.version));
+  for (const v of PHP_VERSIONS) {
+    if (set.has(v)) continue;
+  }
+  return Array.from(set).sort();
+});
+
+function optionsFor(site: Site): string[] {
+  const set = new Set(installedVersions.value);
+  if (site.php_version) set.add(site.php_version);
+  return Array.from(set).sort();
+}
+
+function isBuiltin(site: Site): boolean {
+  return site.id === 'default' || site.id === '__phpmyadmin';
+}
+
+async function changeVersion(site: Site, version: string) {
+  if (!version || version === site.php_version) return;
+  switching.value[site.id] = true;
+  try {
+    await sites.setPhpVersion(site.id, version);
+  } finally {
+    switching.value[site.id] = false;
+  }
+}
+
+async function toggleEnabled(site: Site, enable: boolean) {
+  if (toggling.value[site.id]) return;
+  toggling.value[site.id] = true;
+  try {
+    await sites.setEnabled(site.id, enable);
+  } finally {
+    delete toggling.value[site.id];
+  }
+}
+
+async function remove(site: Site) {
+  if (isBuiltin(site)) return;
+  const ok = await confirmAction(
+    `确认删除站点「${site.name}」？\n\n将停止关联的 CLI 项目并移除站点配置，不会删除你的代码目录：\n${site.root}`,
+    { title: '删除站点', okLabel: '删除', cancelLabel: '取消' },
+  );
+  if (!ok) return;
+  await sites.remove(site.id);
+}
+</script>
+
+<template>
+  <div class="page">
+    <div class="page-head">
+      <div>
+        <p>管理 PHP 与静态站点；需要常驻运行的 PHP 项目请在「CLI 项目」中管理。</p>
+      </div>
+      <span class="spacer" />
+      <button class="btn" @click="router.push('/composer')"><Icon name="terminal" :size="14" /> Composer</button>
+      <button class="btn btn-primary" @click="router.push('/sites/new')"><Icon name="plus" :size="14" /> 新建站点</button>
+    </div>
+
+    <div v-if="app.hostsPending > 0" class="alert alert-warn">
+      <Icon name="warning" :size="16" />
+      <div style="flex: 1">
+        有 {{ app.hostsPending }} 个域名待同步到 hosts，同步后即可按域名访问站点。
+      </div>
+      <button class="btn btn-sm btn-primary" @click="app.syncHosts()"><Icon name="upload" :size="13" /> 同步到 hosts</button>
+    </div>
+
+    <div class="table-wrap">
+      <table class="table">
+        <thead>
+          <tr>
+            <th>站点</th>
+            <th>类型</th>
+            <th>访问地址</th>
+            <th>PHP 版本</th>
+            <th>访问方式</th>
+            <th>状态</th>
+            <th>操作</th>
+          </tr>
+        </thead>
+        <tbody>
+          <tr v-for="s in sites.list" :key="s.id">
+            <td>
+              <div class="row" style="gap: 6px">
+                <strong>{{ s.name }}</strong>
+                <span v-if="isBuiltin(s)" class="badge badge-violet">内置</span>
+              </div>
+              <div class="tiny muted mono">{{ s.id }}</div>
+              <div class="tiny muted break">{{ s.root }}</div>
+            </td>
+            <td><span class="badge" :class="s.kind === 'php' ? 'badge-blue' : s.kind === 'static' ? '' : 'badge-violet'">{{ SITE_KIND_LABELS[s.kind] }}</span></td>
+            <td>
+              <a v-if="s.kind === 'php' || s.kind === 'static'" class="mono small" href="#" @click.prevent="sites.openUrl(s.id)">{{ siteUrl(s, app.settings?.engine_https_port ?? 443) }}</a>
+              <span v-else class="mono small">{{ siteUrl(s, app.settings?.engine_https_port ?? 443) }}</span>
+            </td>
+            <td>
+              <template v-if="s.kind === 'php'">
+                <select
+                  class="input-sm"
+                  :value="s.php_version ?? ''"
+                  :disabled="switching[s.id]"
+                  @change="changeVersion(s, ($event.target as HTMLSelectElement).value)"
+                >
+                  <option v-for="v in optionsFor(s)" :key="v" :value="v">
+                    {{ v }}{{ installedVersions.includes(v) ? '' : '（未安装）' }}
+                  </option>
+                </select>
+              </template>
+              <span v-else class="muted">-</span>
+            </td>
+            <td>
+              <span v-if="s.address_mode === 'hosts'" class="badge">域名</span>
+              <span v-else class="badge badge-amber">端口 {{ s.listen_port }}</span>
+              <span v-if="s.https_enabled" class="badge badge-green" style="margin-left: 4px">HTTPS{{ s.force_https ? ' 强制' : '' }}</span>
+              <div v-if="s.hosts.length" class="tiny muted break" style="margin-top: 3px">{{ s.hosts.join(', ') }}</div>
+            </td>
+            <td>
+              <div class="site-status-toggle">
+                <ToggleSwitch
+                  :checked="s.enabled"
+                  :loading="!!toggling[s.id]"
+                  :title="s.enabled ? '点击停用站点' : '点击启用站点'"
+                  @change="toggleEnabled(s, $event)"
+                />
+                <span class="tiny muted">{{ s.enabled ? '已启用' : '已停用' }}</span>
+              </div>
+            </td>
+            <td>
+              <div class="actions">
+                <button v-if="s.kind === 'php' || s.kind === 'static'" class="btn btn-sm" title="在默认浏览器打开" @click="sites.openUrl(s.id)">
+                  <Icon name="external" :size="13" />
+                </button>
+                <button class="btn btn-sm" title="运行 Composer" @click="router.push(`/composer?site=${encodeURIComponent(s.id)}`)"><Icon name="terminal" :size="13" /></button>
+                <button class="btn btn-sm" @click="router.push(`/sites/${s.id}`)"><Icon name="edit" :size="13" /> 编辑</button>
+                <button class="btn btn-sm btn-danger" :disabled="isBuiltin(s)" :title="isBuiltin(s) ? '内置站点不可删除' : '删除站点（不删用户代码）'" @click="remove(s)">
+                  <Icon name="trash" :size="13" />
+                </button>
+              </div>
+            </td>
+          </tr>
+          <tr v-if="sites.list.length === 0">
+            <td colspan="7" class="empty">还没有站点，点击右上角「新建站点」开始。</td>
+          </tr>
+        </tbody>
+      </table>
+    </div>
+  </div>
+</template>
