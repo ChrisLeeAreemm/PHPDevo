@@ -50,6 +50,7 @@ export const api = {
   // app / settings
   appGetInfo: () => invoke<AppInfo>('app_get_info'),
   appOpenDir: (which: 'root' | 'logs' | 'www' | 'config' | 'state') => invoke<void>('app_open_dir', { which }),
+  appOpenUrl: (url: string) => invoke<void>('app_open_url', { url }),
   appRevealPath: (path: string) => invoke<void>('app_reveal_path', { path }),
   appClearCache: () => invoke<number>('app_clear_cache'),
   appStorageInfo: () => invoke<StorageInfo>('app_storage_info'),

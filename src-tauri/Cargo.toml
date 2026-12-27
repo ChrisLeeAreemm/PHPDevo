@@ -1,6 +1,6 @@
 [package]
 name = "phpdevo"
-version = "0.1.41"
+version = "0.1.42"
 description = "PHPDevo — Windows 本地 PHP 开发环境集成工具"
 authors = ["PHPDevo"]
 license = "GPL-3.0-only"

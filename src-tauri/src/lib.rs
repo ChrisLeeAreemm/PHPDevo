@@ -131,6 +131,7 @@ pub fn run() {
             // app / settings
             commands::app::app_get_info,
             commands::app::app_open_dir,
+            commands::app::app_open_url,
             commands::app::app_reveal_path,
             commands::app::app_clear_cache,
             commands::app::app_storage_info,

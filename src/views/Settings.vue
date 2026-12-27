@@ -230,6 +230,15 @@ function pickTheme(mode: 'system' | 'light' | 'dark') {
   setThemeMode(mode);
 }
 
+const PROJECT_URL = 'https://github.com/ChrisLeeAreemm/PHPDevo';
+async function openProjectUrl() {
+  try {
+    await api.appOpenUrl(PROJECT_URL);
+  } catch (e) {
+    app.toast('error', '打开链接失败', errText(e));
+  }
+}
+
 async function save() {
   saving.value = true;
   try {
@@ -530,17 +539,11 @@ async function uninstallService(kind: string) {
           <label class="checkbox">
             <input v-model="form.close_to_tray" type="checkbox" /> 关闭窗口时最小化到托盘
           </label>
-          <span class="hint" style="display: block; margin-top: 4px">
-            开启后点击关闭仅隐藏窗口，站点与服务继续运行；需要退出时，在系统托盘图标上右键选择「退出 PHPDevo」。
-          </span>
         </div>
         <div>
           <label class="checkbox">
-            <input v-model="autostart" type="checkbox" /> 开机自动启动 PHPDevo
+            <input v-model="autostart" type="checkbox" /> 开机自动启动
           </label>
-          <span class="hint" style="display: block; margin-top: 4px">
-            登录 Windows 后自动启动并最小化到托盘；与上方选项一起点击「保存设置」生效。
-          </span>
         </div>
       </div>
     </div>
@@ -676,7 +679,6 @@ async function uninstallService(kind: string) {
         <Icon name="info" :size="15" />
         <div>
           <strong>安装为系统服务后会自动开机自启，关闭 PHPDevo 后仍继续提供服务。</strong>
-          Web 引擎可选 Nginx 或 Apache（同一时间只运行一个）；数据库可单独选择 MySQL / MariaDB。安装前请先停止对应进程，切换 Web 引擎前请先卸载原引擎服务。
         </div>
       </div>
       <div class="table-wrap" style="margin-top: 12px">
@@ -723,17 +725,11 @@ async function uninstallService(kind: string) {
           </tbody>
         </table>
       </div>
-      <div class="tiny muted" style="margin-top: 8px">
-        服务模式下，概览等页面的启动/停止按钮会直接启停对应的 Windows 系统服务；数据库以系统服务运行时，迁移助手会直接使用该服务。
-      </div>
     </div>
 
     <!-- 软件更新 -->
     <div id="sec-update" class="card">
       <div class="card-title"><Icon name="download" /> 软件更新</div>
-      <p class="small muted" style="margin: 0 0 10px">
-        自动从发布页检查新版本；下载后自动安装并重启，站点、数据库与配置会保留。
-      </p>
       <div class="row-wrap" style="gap: 10px; align-items: center">
         <span class="badge">当前版本 v{{ app.info?.version }}</span>
         <button
@@ -794,6 +790,10 @@ async function uninstallService(kind: string) {
       <dl class="kv">
         <dt>软件</dt>
         <dd>{{ app.info?.name }} v{{ app.info?.version }}</dd>
+        <dt>GitHub</dt>
+        <dd>
+          <a :href="PROJECT_URL" @click.prevent="openProjectUrl">{{ PROJECT_URL.replace('https://', '') }}</a>
+        </dd>
         <dt>用途</dt>
         <dd>管理本机 PHP 开发环境：安装与启停 Web 引擎、PHP、数据库，创建和管理站点与 CLI 项目。</dd>
         <dt>数据目录</dt>

@@ -48,6 +48,22 @@ pub async fn app_open_dir(app: AppHandle, which: String) -> Result<(), AppError>
     crate::platform::shell_open(&path.to_string_lossy())
 }
 
+/// 允许打开的外部链接：仅项目 GitHub 仓库及其子路径（避免任意 URL 被打开）。
+fn is_allowed_external_url(u: &str) -> bool {
+    const REPO_URL: &str = "https://github.com/ChrisLeeAreemm/PHPDevo";
+    u == REPO_URL || u.starts_with("https://github.com/ChrisLeeAreemm/PHPDevo/")
+}
+
+/// 在默认浏览器中打开项目 GitHub 地址。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_open_url(url: String) -> Result<(), AppError> {
+    let u = url.trim();
+    if !is_allowed_external_url(u) {
+        return Err(AppError::runtime("不允许打开该地址"));
+    }
+    crate::platform::shell_open(u)
+}
+
 /// 清理下载缓存（`cache/downloads` 下的安装包文件）；存在进行中的下载（.part）时拒绝。
 #[tauri::command(rename_all = "snake_case")]
 pub async fn app_clear_cache(app: AppHandle) -> Result<u64, AppError> {
@@ -480,6 +496,23 @@ pub async fn system_resources() -> Result<SystemResources, AppError> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn open_url_allowlist_only_accepts_project_repo() {
+        assert!(is_allowed_external_url(
+            "https://github.com/ChrisLeeAreemm/PHPDevo"
+        ));
+        assert!(is_allowed_external_url(
+            "https://github.com/ChrisLeeAreemm/PHPDevo/releases"
+        ));
+        assert!(!is_allowed_external_url("https://evil.example.com/"));
+        assert!(!is_allowed_external_url(
+            "https://github.com/ChrisLeeAreemm/PHPDevo-Private"
+        ));
+        assert!(!is_allowed_external_url(
+            "file:///C:/Windows/System32/calc.exe"
+        ));
+    }
 
     #[test]
     fn download_source_validation_requires_https() {
