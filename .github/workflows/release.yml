@@ -16,6 +16,8 @@ jobs:
     runs-on: windows-latest
     steps:
       - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
 
       - name: Setup Node.js 22
         uses: actions/setup-node@v4
@@ -51,19 +53,9 @@ jobs:
           printf '%s\n' "$NOTES" > RELEASE_NOTES.md
           python scripts/make_release.py --version "$VERSION" --notes-file RELEASE_NOTES.md --out dist-release
 
-      - name: Deploy Cloudflare Pages mirror (keeps primary latest.json in sync)
-        shell: bash
-        env:
-          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
-          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
-        run: |
-          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
-            echo "缺少 CLOUDFLARE_API_TOKEN：CI 发布需同时更新 Pages 镜像；请配置 secrets 或使用本地 scripts/release-local.sh" >&2
-            exit 1
-          fi
-          npx --yes wrangler@4 pages deploy dist-release/pages --project-name phpdevo-releases --branch main --commit-dirty=true
-
-      - name: Publish GitHub Release (primary updater endpoint)
+      # 先发布 GitHub Release（latest.json 里的下载地址指向该 Release 资产），
+      # 再更新 Pages 主端点，避免主端点先指向尚未存在的安装包。
+      - name: Publish GitHub Release (backup updater endpoint)
         shell: bash
         env:
           GH_TOKEN: ${{ github.token }}
@@ -79,3 +71,15 @@ jobs:
             gh release create "$TAG" "$EXE" "$SIG" dist-release/github/latest.json \
               --title "PHPDevo v${VERSION}" --notes-file RELEASE_NOTES.md --target "$GITHUB_SHA"
           fi
+
+      - name: Deploy Cloudflare Pages mirror (primary updater endpoint)
+        shell: bash
+        env:
+          CLOUDFLARE_API_TOKEN: ${{ secrets.CLOUDFLARE_API_TOKEN }}
+          CLOUDFLARE_ACCOUNT_ID: ${{ secrets.CLOUDFLARE_ACCOUNT_ID }}
+        run: |
+          if [ -z "$CLOUDFLARE_API_TOKEN" ]; then
+            echo "缺少 CLOUDFLARE_API_TOKEN：CI 发布需更新 Pages 主端点；请在仓库 Secrets 配置，或使用本地 scripts/release-local.sh" >&2
+            exit 1
+          fi
+          npx --yes wrangler@4 pages deploy dist-release/pages --project-name phpdevo-releases --branch main --commit-dirty=true
