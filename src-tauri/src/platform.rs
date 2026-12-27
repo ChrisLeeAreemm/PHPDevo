@@ -235,6 +235,126 @@ pub fn show_error_box(title: &str, text: &str) {
     }
 }
 
+/// 系统目录下的系统工具完整路径（不依赖 PATH）。
+fn system32_exe(name: &str) -> std::path::PathBuf {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+    Path::new(&root).join("System32").join(name)
+}
+
+/// 应用开机自动启动使用的任务计划名称。
+pub const AUTOSTART_TASK_NAME: &str = "PHPDevo";
+
+/// 构造 `schtasks /Create` 参数（纯函数，便于测试）。
+pub fn autostart_create_args(exe: &Path) -> Vec<String> {
+    vec![
+        "/Create".to_string(),
+        "/TN".to_string(),
+        AUTOSTART_TASK_NAME.to_string(),
+        "/TR".to_string(),
+        format!("\"{}\" --minimized", exe.display()),
+        "/SC".to_string(),
+        "ONLOGON".to_string(),
+        "/RL".to_string(),
+        "HIGHEST".to_string(),
+        "/F".to_string(),
+    ]
+}
+
+/// 是否已创建开机自启任务。
+pub fn autostart_enabled() -> bool {
+    run_short(
+        &system32_exe("schtasks.exe"),
+        &["/Query", "/TN", AUTOSTART_TASK_NAME],
+    )
+    .map(|o| o.status.success())
+    .unwrap_or(false)
+}
+
+/// 创建或删除开机自启任务（登录时以最高权限启动并最小化到托盘，不触发 UAC）。
+pub fn autostart_set(enabled: bool, exe: &Path) -> Result<(), AppError> {
+    let tool = system32_exe("schtasks.exe");
+    if enabled {
+        let args = autostart_create_args(exe);
+        let arg_refs: Vec<&str> = args.iter().map(String::as_str).collect();
+        let out = run_short(&tool, &arg_refs)
+            .map_err(|e| AppError::runtime(format!("无法设置开机自启：{e}")))?;
+        if !out.status.success() || !autostart_enabled() {
+            return Err(AppError::runtime(format!(
+                "设置开机自启失败（退出码 {}），请确认程序以管理员身份运行",
+                out.status.code().unwrap_or(-1)
+            )));
+        }
+        return Ok(());
+    }
+    let _ = run_short(&tool, &["/Delete", "/TN", AUTOSTART_TASK_NAME, "/F"]);
+    if autostart_enabled() {
+        return Err(AppError::runtime(
+            "关闭开机自启失败，请确认程序以管理员身份运行",
+        ));
+    }
+    Ok(())
+}
+
+fn certutil_exe() -> std::path::PathBuf {
+    system32_exe("certutil.exe")
+}
+
+/// 证书是否在当前用户的受信任根存储中（本机存储或当前用户存储均可）。
+pub fn cert_in_root_store(thumbprint: &str) -> bool {
+    let t = thumbprint.trim().to_uppercase();
+    if t.is_empty() {
+        return false;
+    }
+    let tool = certutil_exe();
+    for user in [false, true] {
+        let mut args: Vec<&str> = Vec::new();
+        if user {
+            args.push("-user");
+        }
+        args.extend_from_slice(&["-store", "Root", &t]);
+        if let Ok(out) = run_short(&tool, &args) {
+            let text = String::from_utf8_lossy(&out.stdout).to_lowercase();
+            if text.contains(&t.to_lowercase()) {
+                return true;
+            }
+        }
+    }
+    false
+}
+
+/// 将 DER 证书加入受信任根存储：已提权写本机存储（所有用户生效），否则写当前用户存储。
+pub fn add_cert_to_root_store(cert_der: &Path, thumbprint: &str) -> Result<(), AppError> {
+    let tool = certutil_exe();
+    let cert = cert_der.to_string_lossy().to_string();
+    let out = if is_elevated() {
+        run_short(&tool, &["-addstore", "-f", "Root", &cert])
+    } else {
+        run_short(&tool, &["-user", "-addstore", "-f", "Root", &cert])
+    }
+    .map_err(|e| AppError::runtime(format!("无法安装根证书：{e}")))?;
+    if !out.status.success() && !cert_in_root_store(thumbprint) {
+        return Err(AppError::runtime(format!(
+            "安装根证书失败（退出码 {}）",
+            out.status.code().unwrap_or(-1)
+        )));
+    }
+    Ok(())
+}
+
+/// 从受信任根存储移除证书（本机存储与当前用户存储都尝试移除）。
+pub fn remove_cert_from_root_store(thumbprint: &str) -> Result<(), AppError> {
+    let tool = certutil_exe();
+    let t = thumbprint.trim().to_uppercase();
+    let _ = run_short(&tool, &["-delstore", "Root", &t]);
+    let _ = run_short(&tool, &["-user", "-delstore", "Root", &t]);
+    if cert_in_root_store(&t) {
+        return Err(AppError::runtime(
+            "取消信任失败，请确认程序以管理员身份运行",
+        ));
+    }
+    Ok(())
+}
+
 /// 提权任务：安装 VC++ 运行库（路径必须位于 <ROOT> 内）。
 pub fn install_vcredist(req: &serde_json::Value) -> Result<serde_json::Value, AppError> {
     let exe = Path::new(
@@ -285,5 +405,21 @@ mod tests {
         let _ = vcredist_installed();
         let _ = is_elevated();
         let _ = wsl2_available();
+    }
+
+    #[test]
+    fn autostart_task_arguments_use_logon_highest_privileges() {
+        let args = autostart_create_args(Path::new("D:/PHPDevo/phpdevo.exe"));
+        assert_eq!(args[0], "/Create");
+        let tr = args.iter().position(|a| a == "/TR").expect("/TR");
+        assert!(args[tr + 1].starts_with('"'));
+        assert!(args[tr + 1].ends_with("\" --minimized"));
+        assert!(args[tr + 1].contains("phpdevo.exe"));
+        let sc = args.iter().position(|a| a == "/SC").expect("/SC");
+        assert_eq!(args[sc + 1], "ONLOGON");
+        let rl = args.iter().position(|a| a == "/RL").expect("/RL");
+        assert_eq!(args[rl + 1], "HIGHEST");
+        assert!(args.contains(&"/F".to_string()));
+        assert!(args.contains(&AUTOSTART_TASK_NAME.to_string()));
     }
 }

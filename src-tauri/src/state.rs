@@ -404,6 +404,10 @@ impl AutoStartSettings {
     }
 }
 
+fn default_true_bool() -> bool {
+    true
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -423,6 +427,9 @@ pub struct Settings {
     /// 是否已完成「hosts 自动同步默认开启」迁移（旧版默认 false → 升级后开启一次；之后手动关闭不再覆盖）
     #[serde(default)]
     pub hosts_auto_sync_migrated: bool,
+    /// 关闭主窗口时最小化到系统托盘（默认开启；关闭后关闭窗口即退出程序）
+    #[serde(default = "default_true_bool")]
+    pub close_to_tray: bool,
     pub php_fcgi_children: String,
     /// php.ini [core] 用户覆盖项（key → value）
     pub php_ini_overrides: BTreeMap<String, String>,
@@ -452,6 +459,7 @@ impl Default for Settings {
             auto_start_migrated: true,
             hosts_auto_sync: true,
             hosts_auto_sync_migrated: true,
+            close_to_tray: true,
             php_fcgi_children: DEFAULT_PHP_FCGI_CHILDREN.to_string(),
             php_ini_overrides: BTreeMap::new(),
             php_extensions: BTreeMap::new(),
@@ -473,6 +481,7 @@ pub struct SettingsPatch {
     pub redis_port: Option<u16>,
     pub auto_start: Option<AutoStartSettings>,
     pub hosts_auto_sync: Option<bool>,
+    pub close_to_tray: Option<bool>,
     pub php_fcgi_children: Option<String>,
     pub php_ini_overrides: Option<BTreeMap<String, String>>,
     pub db_root_password: Option<String>,

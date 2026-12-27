@@ -16,6 +16,9 @@ pub struct Site {
     pub id: String,
     pub kind: SiteKind,
     pub name: String,
+    /// 站点分组（用于站点列表分组筛选，留空为未分组）
+    #[serde(default)]
+    pub group: String,
     /// 绝对路径，必须存在且为目录
     pub root: PathBuf,
     /// ["myapp.test"]
@@ -153,6 +156,8 @@ pub struct CliProjectMeta {
 pub struct SiteInput {
     pub id: Option<String>,
     pub name: String,
+    #[serde(default)]
+    pub group: Option<String>,
     pub root: Option<String>,
     pub hosts: Option<Vec<String>>,
     pub kind: SiteKind,
@@ -185,6 +190,8 @@ pub struct SiteInput {
 #[derive(Clone, Debug, Deserialize, Default)]
 pub struct SitePatch {
     pub name: Option<String>,
+    #[serde(default)]
+    pub group: Option<String>,
     pub root: Option<String>,
     pub hosts: Option<Vec<String>>,
     pub php_version: Option<String>,
@@ -221,6 +228,18 @@ pub struct SiteStore {
 
 pub fn now_string() -> String {
     chrono::Local::now().format("%Y-%m-%d %H:%M:%S").to_string()
+}
+
+/// 站点分组名规整：去首尾空白、去掉控制字符、最多 30 个字符。
+pub fn normalize_group(raw: Option<&str>) -> String {
+    raw.unwrap_or("")
+        .chars()
+        .filter(|c| !c.is_control())
+        .collect::<String>()
+        .trim()
+        .chars()
+        .take(30)
+        .collect()
 }
 
 fn slug_re() -> &'static Regex {
@@ -467,6 +486,7 @@ pub fn build_from_input(state: &AppState, input: SiteInput) -> Result<Site, AppE
         id,
         kind: input.kind,
         name: input.name.trim().to_string(),
+        group: normalize_group(input.group.as_deref()),
         root,
         hosts,
         php_version,
@@ -498,6 +518,9 @@ pub fn apply_patch(state: &AppState, current: &Site, patch: SitePatch) -> Result
             return Err(AppError::runtime("站点名称不能为空"));
         }
         site.name = name.trim().to_string();
+    }
+    if let Some(group) = patch.group {
+        site.group = normalize_group(Some(&group));
     }
     if let Some(root) = patch.root {
         let root = root.trim();
@@ -826,6 +849,7 @@ pub fn ensure_builtin_sites(state: &AppState) -> Result<(), AppError> {
             id: DEFAULT_SITE_ID.to_string(),
             kind: SiteKind::Php,
             name: "默认站点".to_string(),
+            group: String::new(),
             root,
             hosts: DEFAULT_SITE_HOSTS.iter().map(|s| s.to_string()).collect(),
             php_version: Some(settings.default_php.clone()),
@@ -899,11 +923,20 @@ mod tests {
     }
 
     #[test]
+    fn group_normalization_trims_and_limits() {
+        assert_eq!(normalize_group(None), "");
+        assert_eq!(normalize_group(Some("  公司项目  ")), "公司项目");
+        assert_eq!(normalize_group(Some("a\nb\tc")), "abc");
+        assert_eq!(normalize_group(Some(&"组".repeat(40))).chars().count(), 30);
+    }
+
+    #[test]
     fn site_url_rules() {
         let mk = |kind, mode, port, hosts: Vec<&str>, cli_port: Option<u16>| Site {
             id: "a".into(),
             kind,
             name: "A".into(),
+            group: String::new(),
             root: PathBuf::from("C:/x"),
             hosts: hosts.into_iter().map(String::from).collect(),
             php_version: None,

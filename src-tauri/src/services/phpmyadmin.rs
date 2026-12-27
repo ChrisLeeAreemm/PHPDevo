@@ -163,6 +163,7 @@ pub fn ensure_site(state: &AppState) -> Result<String, AppError> {
                 id: PHPMYADMIN_SITE_ID.to_string(),
                 kind: SiteKind::Php,
                 name: "phpMyAdmin".to_string(),
+                group: String::new(),
                 root: root.clone(),
                 hosts: vec![PHPMYADMIN_HOST.to_string()],
                 php_version: Some(version.clone()),

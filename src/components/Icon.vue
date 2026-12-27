@@ -28,6 +28,9 @@ const paths: Record<string, string> = {
   download: 'M12 4v12M7 11l5 5 5-5M4 20h16',
   terminal: 'M4 5h16v14H4zM8 9l3 3-3 3M13 15h4',
   migrate: 'M4 7h11l-3-3M20 17H9l3 3M15 7l3 3-3 3M9 17l-3-3 3-3',
+  tray: 'M4 5h16v10H4zM9 19h6M12 15v4',
+  lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
+  theme: 'M12 3a9 9 0 109 9 7 7 0 01-9-9z',
 };
 </script>
 

@@ -296,6 +296,9 @@ pub async fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Set
         if let Some(v) = patch.hosts_auto_sync {
             next.hosts_auto_sync = v;
         }
+        if let Some(v) = patch.close_to_tray {
+            next.close_to_tray = v;
+        }
         if let Some(v) = patch.php_fcgi_children {
             next.php_fcgi_children = v.trim().to_string();
         }
@@ -441,6 +444,23 @@ pub async fn vcredist_install(app: AppHandle) -> Result<crate::models::ActionRes
         })
     })
     .await
+}
+
+/// 是否已开启「开机自动启动 PHPDevo」。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_autostart_get() -> Result<bool, AppError> {
+    Ok(crate::platform::autostart_enabled())
+}
+
+/// 开启 / 关闭「开机自动启动 PHPDevo」（登录后以最高权限最小化到托盘启动）。
+#[tauri::command(rename_all = "snake_case")]
+pub async fn app_autostart_set(app: AppHandle, enabled: bool) -> Result<bool, AppError> {
+    let state = app.state::<AppState>();
+    let exe = state.app_exe.clone();
+    tauri::async_runtime::spawn_blocking(move || crate::platform::autostart_set(enabled, &exe))
+        .await
+        .map_err(|e| AppError::runtime(format!("设置开机自启失败：{e}")))??;
+    Ok(crate::platform::autostart_enabled())
 }
 
 /// 便捷调试：返回当前设置 JSON（前端设置页直接使用 settings_get）。

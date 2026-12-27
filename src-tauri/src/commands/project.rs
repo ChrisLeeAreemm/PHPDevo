@@ -125,6 +125,7 @@ fn import_project(
         id,
         kind: SiteKind::Webman,
         name,
+        group: String::new(),
         root: root.clone(),
         hosts: vec![],
         php_version: Some(ver),

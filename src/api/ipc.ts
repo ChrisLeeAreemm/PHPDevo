@@ -3,6 +3,7 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   ActionResult,
   AppInfo,
+  CaStatus,
   CliPhpStatus,
   CliRuntimeChoice,
   ComposerResult,
@@ -59,6 +60,13 @@ export const api = {
   servicesStartAll: () => invoke<ServiceStatus[]>('services_start_all'),
   servicesStopAll: () => invoke<ServiceStatus[]>('services_stop_all'),
   vcredistInstall: () => invoke<ActionResult>('vcredist_install'),
+  appAutostartGet: () => invoke<boolean>('app_autostart_get'),
+  appAutostartSet: (enabled: boolean) => invoke<boolean>('app_autostart_set', { enabled }),
+
+  // ssl / local root ca
+  sslCaStatus: () => invoke<CaStatus>('ssl_ca_status'),
+  sslCaTrust: () => invoke<CaStatus>('ssl_ca_trust'),
+  sslCaUntrust: () => invoke<CaStatus>('ssl_ca_untrust'),
 
   // runtime
   runtimeList: () => invoke<RuntimeStatus[]>('runtime_list'),

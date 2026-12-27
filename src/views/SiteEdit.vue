@@ -43,6 +43,14 @@ const activeTab = ref<TabId>('base');
 
 const engineLabel = computed(() => (app.settings?.engine === 'apache' ? 'Apache' : 'Nginx'));
 const isWeb = computed(() => site.value?.kind === 'php' || site.value?.kind === 'static');
+const groupChoices = computed(() => {
+  const set = new Set<string>();
+  for (const s of sites.list) {
+    const g = (s.group ?? '').trim();
+    if (g) set.add(g);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+});
 
 // ---- 伪静态 ----
 const rewriteForm = reactive({ preset: 'none', custom: '' });
@@ -177,6 +185,7 @@ async function refreshAfterSave() {
 }
 
 onMounted(async () => {
+  void sites.refresh();
   try {
     const versions = await api.phpListVersions();
     installedPhp.value = versions.filter((v) => v.installed).map((v) => v.version);
@@ -281,6 +290,7 @@ async function afterLogClear() {
         mode="create"
         :initial="null"
         :php-versions="installedPhp"
+        :group-options="groupChoices"
         :busy="busy"
         @submit="onSubmit"
         @cancel="router.push('/sites')"
@@ -310,6 +320,7 @@ async function afterLogClear() {
         mode="edit"
         :initial="site"
         :php-versions="installedPhp"
+        :group-options="groupChoices"
         :busy="busy"
         @submit="onSubmit"
         @cancel="router.push('/sites')"

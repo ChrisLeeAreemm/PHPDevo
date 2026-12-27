@@ -641,12 +641,12 @@ onMounted(async () => {
   line-height: 1.6;
 }
 .mig-status.ok {
-  background: rgba(22, 163, 74, 0.12);
-  color: #15803d;
+  background: var(--success-soft, rgba(22, 163, 74, 0.12));
+  color: var(--success, #15803d);
 }
 .mig-status.warn {
-  background: rgba(217, 119, 6, 0.13);
-  color: #b45309;
+  background: var(--warn-soft, rgba(217, 119, 6, 0.13));
+  color: var(--warn, #b45309);
 }
 .mig-status-dot {
   width: 6px;
@@ -863,7 +863,7 @@ onMounted(async () => {
   transition: background 0.25s;
 }
 .mig-step.done {
-  color: #15803d;
+  color: var(--success, #15803d);
 }
 .mig-step.done .mig-dot {
   background: #22c55e;
@@ -877,7 +877,7 @@ onMounted(async () => {
   animation: mig-pulse 1.2s ease-out infinite;
 }
 .mig-step.failed {
-  color: #b91c1c;
+  color: var(--danger, #b91c1c);
   font-weight: 600;
 }
 .mig-step.failed .mig-dot {

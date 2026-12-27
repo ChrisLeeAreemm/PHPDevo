@@ -12,6 +12,7 @@ pub mod project;
 pub mod runtime;
 pub mod service;
 pub mod site;
+pub mod ssl;
 
 use tauri::{AppHandle, Manager};
 

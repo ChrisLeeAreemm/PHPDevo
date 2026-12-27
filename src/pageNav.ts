@@ -12,12 +12,15 @@ const DASHBOARD_NAV: PageNavItem[] = [
 ];
 
 const SETTINGS_NAV: PageNavItem[] = [
+  { id: 'sec-appearance', label: '外观' },
   { id: 'sec-data', label: '数据目录与运行环境' },
   { id: 'sec-storage', label: '存储与缓存' },
   { id: 'sec-ports', label: '端口设置' },
   { id: 'sec-startup', label: '启动与性能' },
+  { id: 'sec-tray', label: '托盘与开机启动' },
   { id: 'sec-php', label: 'PHP 参数' },
   { id: 'sec-hosts', label: 'hosts 管理' },
+  { id: 'sec-ssl', label: '本地 HTTPS 证书' },
   { id: 'sec-services', label: '开机自启服务' },
   { id: 'sec-update', label: '软件更新' },
   { id: 'sec-about', label: '关于' },

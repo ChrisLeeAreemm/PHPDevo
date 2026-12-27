@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { onBeforeUnmount, ref, watch } from 'vue';
+import { nextTick, onBeforeUnmount, ref, watch } from 'vue';
 import { api } from '../api/ipc';
 import { errText, formatBytes, type LogFile } from '../types/models';
 import Icon from './Icon.vue';
@@ -13,22 +13,42 @@ const loading = ref(false);
 const error = ref('');
 const autoRefresh = ref(false);
 const maxBytes = ref(64 * 1024);
+const viewerEl = ref<HTMLElement | null>(null);
 let timer: number | null = null;
+let stickToBottom = true;
 
-async function load() {
+function onScroll() {
+  const el = viewerEl.value;
+  if (!el) return;
+  stickToBottom = el.scrollHeight - el.scrollTop - el.clientHeight < 36;
+}
+
+function scrollToBottom() {
+  const el = viewerEl.value;
+  if (el) el.scrollTop = el.scrollHeight;
+}
+
+async function load(silent = false) {
   if (!props.file) {
     content.value = '';
     return;
   }
-  loading.value = true;
+  if (!silent) loading.value = true;
   error.value = '';
   try {
-    content.value = await api.logTail(props.file.path, maxBytes.value);
+    const next = await api.logTail(props.file.path, maxBytes.value);
+    const changed = next !== content.value;
+    content.value = next;
+    // 实时刷新且用户位于底部时跟随最新内容；用户向上滚动查看历史时不打断
+    if (changed && autoRefresh.value && stickToBottom) {
+      await nextTick();
+      scrollToBottom();
+    }
   } catch (e) {
     error.value = errText(e);
-    content.value = '';
+    if (!silent) content.value = '';
   } finally {
-    loading.value = false;
+    if (!silent) loading.value = false;
   }
 }
 
@@ -51,13 +71,21 @@ function setAuto(v: boolean) {
     timer = null;
   }
   if (v) {
-    timer = window.setInterval(load, 2000);
+    stickToBottom = true;
+    timer = window.setInterval(() => {
+      void load(true);
+    }, 2000);
+    void load(true).then(async () => {
+      await nextTick();
+      scrollToBottom();
+    });
   }
 }
 
 watch(
   () => props.file?.path,
   () => {
+    stickToBottom = true;
     load();
   },
   { immediate: true },
@@ -89,15 +117,18 @@ defineExpose({ reload: load });
           <option :value="256 * 1024">末尾 256 KB</option>
           <option :value="1024 * 1024">末尾 1 MB</option>
         </select>
-        <label class="checkbox small"><input type="checkbox" :checked="autoRefresh" @change="setAuto(($event.target as HTMLInputElement).checked)" /> 自动刷新</label>
-        <button class="btn btn-sm" :disabled="loading" @click="load"><Icon name="refresh" :size="12" /> 刷新</button>
+        <label class="checkbox small" title="每 2 秒自动刷新，并跟随最新内容滚动到底部">
+          <input type="checkbox" :checked="autoRefresh" @change="setAuto(($event.target as HTMLInputElement).checked)" /> 实时刷新
+        </label>
+        <button class="btn btn-sm" :disabled="loading" @click="load()"><Icon name="refresh" :size="12" /> 刷新</button>
         <button class="btn btn-sm btn-danger" @click="clear"><Icon name="trash" :size="12" /> 清空</button>
       </div>
       <div v-if="error" class="alert alert-error">{{ error }}</div>
-      <pre class="log-viewer">{{ content || '（日志为空）' }}</pre>
+      <pre ref="viewerEl" class="log-viewer" @scroll="onScroll">{{ content || '（日志为空）' }}</pre>
       <div class="tiny muted">
         文件大小 {{ formatBytes(file.size) }}<span v-if="file.modified_at"> · 修改于 {{ file.modified_at }}</span>
         <span v-if="loading"> · <span class="spin" /> 读取中</span>
+        <span v-if="autoRefresh"> · 实时刷新中，向上滚动可查看历史内容</span>
       </div>
     </template>
     <div v-else class="empty">从左侧选择一个日志文件查看末尾内容</div>

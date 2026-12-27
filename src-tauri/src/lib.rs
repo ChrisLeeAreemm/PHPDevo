@@ -23,6 +23,7 @@ pub mod ssl;
 pub mod state;
 pub mod supervisor;
 pub mod sysres;
+pub mod tray;
 
 use std::path::PathBuf;
 
@@ -49,6 +50,7 @@ fn load_manifest_text(app: &tauri::AppHandle) -> String {
 
 pub fn run() {
     let args: Vec<String> = std::env::args().collect();
+    let start_minimized = args.iter().any(|a| a == "--minimized");
     let mode = state::detect_data_root_mode(&args);
     let paths = match Paths::resolve(mode.clone()) {
         Ok(p) => p,
@@ -85,6 +87,10 @@ pub fn run() {
                 if let Err(e) = services::phpmyadmin::reconcile_site(&state) {
                     tracing::warn!("校正 phpMyAdmin 站点失败：{e}");
                 }
+                // 旧版自签证书 / 根 CA 变更后重新签发全部 HTTPS 站点证书
+                for msg in ssl::reconcile_https_sites(&state) {
+                    tracing::warn!("{msg}");
+                }
                 if let Err(e) = services::render_engine(&state, engine) {
                     tracing::warn!("初始配置渲染失败：{e}");
                 }
@@ -110,8 +116,17 @@ pub fn run() {
                 let _ = services::phpmyadmin::write_config_if_installed(&state);
                 let _ = cli::write_shims(&state);
             }
+            if let Err(e) = tray::setup(&handle) {
+                tracing::warn!("创建系统托盘失败：{e}");
+            }
+            if start_minimized {
+                if let Some(w) = app.get_webview_window("main") {
+                    let _ = w.hide();
+                }
+            }
             Ok(())
         })
+        .on_window_event(tray::on_window_event)
         .invoke_handler(tauri::generate_handler![
             // app / settings
             commands::app::app_get_info,
@@ -127,6 +142,12 @@ pub fn run() {
             commands::app::services_stop_all,
             commands::app::vcredist_install,
             commands::app::system_resources,
+            commands::app::app_autostart_get,
+            commands::app::app_autostart_set,
+            // ssl / local ca
+            commands::ssl::ssl_ca_status,
+            commands::ssl::ssl_ca_trust,
+            commands::ssl::ssl_ca_untrust,
             // cli php
             commands::cli::cli_php_status,
             commands::cli::cli_php_set,

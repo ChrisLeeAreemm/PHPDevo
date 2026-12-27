@@ -349,6 +349,7 @@ fn import_sites(
         let site_input = SiteInput {
             id: None,
             name: name.clone(),
+            group: None,
             root: Some(root.to_string_lossy().to_string()),
             hosts: Some(hosts),
             kind: if is_static {

@@ -4,6 +4,7 @@ import Icon from '../components/Icon.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { api } from '../api/ipc';
 import { AUTOSTART_PRESETS, PORT_PRESETS, SPAWNER_PRESETS } from '../presets';
+import { setThemeMode, themeMode } from '../composables/theme';
 import { useAppStore } from '../stores/app';
 import { useUpdateStore } from '../stores/update';
 import { useServicesStore } from '../stores/services';
@@ -11,6 +12,7 @@ import { confirmAction } from '../utils/confirm';
 import {
   errText,
   formatBytes,
+  type CaStatus,
   type HostsStatus,
   type SettingsPatch,
   type StorageInfo,
@@ -30,6 +32,7 @@ const form = reactive({
   php_fcgi_children: '4+16',
   db_root_password: 'root',
   hosts_auto_sync: true,
+  close_to_tray: true,
   auto_start: { mysql: true, mariadb: true, redis: true, cli_projects: true },
   iniOverrides: [] as { key: string; value: string }[],
 });
@@ -37,6 +40,10 @@ const form = reactive({
 const saving = ref(false);
 const hosts = ref<HostsStatus | null>(null);
 const hostsBusy = ref(false);
+const autostart = ref(false);
+const autostartSaved = ref(false);
+const ca = ref<CaStatus | null>(null);
+const caBusy = ref(false);
 const hostsDiffCount = computed(() => {
   const h = hosts.value;
   return h ? h.pending_entries.length + (h.obsolete_entries?.length ?? 0) : 0;
@@ -156,6 +163,7 @@ function loadFromSettings() {
   form.php_fcgi_children = s.php_fcgi_children;
   form.db_root_password = s.db_root_password;
   form.hosts_auto_sync = s.hosts_auto_sync;
+  form.close_to_tray = s.close_to_tray ?? true;
   form.auto_start = { ...s.auto_start };
   form.iniOverrides = Object.entries(s.php_ini_overrides ?? {}).map(([key, value]) => ({ key, value }));
   portPreset.value = detectPortPreset();
@@ -166,8 +174,61 @@ function loadFromSettings() {
 watch(() => app.settings, loadFromSettings, { immediate: true, deep: true });
 
 onMounted(async () => {
-  await Promise.all([refreshHosts(), refreshSysServices(), loadStorageInfo()]);
+  await Promise.all([refreshHosts(), refreshSysServices(), loadStorageInfo(), refreshCa()]);
+  try {
+    autostart.value = await api.appAutostartGet();
+    autostartSaved.value = autostart.value;
+  } catch {
+    /* 读取失败时保持未开启显示 */
+  }
 });
+
+// ---- 本地 HTTPS 根证书 ----
+async function refreshCa() {
+  try {
+    ca.value = await api.sslCaStatus();
+  } catch {
+    /* 读取失败时保留上次结果 */
+  }
+}
+
+async function trustCa() {
+  if (caBusy.value) return;
+  caBusy.value = true;
+  try {
+    ca.value = await api.sslCaTrust();
+    app.toast('success', '根证书已安装并信任', '启用 HTTPS 的站点已重新签发证书，刷新页面后生效');
+  } catch (e) {
+    app.toast('error', '安装根证书失败', errText(e));
+  } finally {
+    caBusy.value = false;
+    await refreshCa();
+  }
+}
+
+async function untrustCa() {
+  if (caBusy.value) return;
+  const ok = await confirmAction('取消信任后，浏览器访问 HTTPS 站点会再次提示证书无效。', {
+    title: '取消信任根证书',
+    okLabel: '取消信任',
+    cancelLabel: '保留',
+  });
+  if (!ok) return;
+  caBusy.value = true;
+  try {
+    ca.value = await api.sslCaUntrust();
+    app.toast('success', '已取消信任根证书');
+  } catch (e) {
+    app.toast('error', '取消信任失败', errText(e));
+  } finally {
+    caBusy.value = false;
+    await refreshCa();
+  }
+}
+
+function pickTheme(mode: 'system' | 'light' | 'dark') {
+  setThemeMode(mode);
+}
 
 async function save() {
   saving.value = true;
@@ -186,12 +247,28 @@ async function save() {
       php_fcgi_children: form.php_fcgi_children.trim(),
       db_root_password: form.db_root_password,
       hosts_auto_sync: form.hosts_auto_sync,
+      close_to_tray: form.close_to_tray,
       auto_start: { ...form.auto_start },
       php_ini_overrides: overrides,
     };
     const ok = await app.saveSettings(patch);
     if (ok) {
       await refreshHosts();
+      if (autostart.value !== autostartSaved.value) {
+        try {
+          const saved = await api.appAutostartSet(autostart.value);
+          autostart.value = saved;
+          autostartSaved.value = saved;
+          app.toast(
+            'success',
+            saved ? '已开启开机自动启动' : '已关闭开机自动启动',
+            saved ? '登录 Windows 后将自动在托盘启动 PHPDevo' : '',
+          );
+        } catch (e) {
+          autostart.value = autostartSaved.value;
+          app.toast('error', '开机自启设置失败', errText(e));
+        }
+      }
     }
   } finally {
     saving.value = false;
@@ -309,6 +386,19 @@ async function uninstallService(kind: string) {
         <button class="btn btn-sm btn-primary" :disabled="saving" @click="save">
           <span v-if="saving" class="spin" /> 保存设置
         </button>
+      </div>
+    </div>
+
+    <!-- 外观 -->
+    <div id="sec-appearance" class="card">
+      <div class="card-title"><Icon name="theme" /> 外观</div>
+      <div class="row-wrap" role="radiogroup" aria-label="界面主题">
+        <div class="seg">
+          <button type="button" class="seg-btn" :class="{ active: themeMode === 'system' }" role="radio" :aria-checked="themeMode === 'system'" @click="pickTheme('system')">跟随系统</button>
+          <button type="button" class="seg-btn" :class="{ active: themeMode === 'light' }" role="radio" :aria-checked="themeMode === 'light'" @click="pickTheme('light')">浅色</button>
+          <button type="button" class="seg-btn" :class="{ active: themeMode === 'dark' }" role="radio" :aria-checked="themeMode === 'dark'" @click="pickTheme('dark')">深色</button>
+        </div>
+        <span class="tiny muted">切换后立即生效，下次启动保持。</span>
       </div>
     </div>
 
@@ -432,6 +522,29 @@ async function uninstallService(kind: string) {
       </div>
     </div>
 
+    <!-- 托盘与开机启动 -->
+    <div id="sec-tray" class="card">
+      <div class="card-title"><Icon name="tray" /> 托盘与开机启动</div>
+      <div class="col" style="gap: 10px">
+        <div>
+          <label class="checkbox">
+            <input v-model="form.close_to_tray" type="checkbox" /> 关闭窗口时最小化到托盘
+          </label>
+          <span class="hint" style="display: block; margin-top: 4px">
+            开启后点击关闭仅隐藏窗口，站点与服务继续运行；需要退出时，在系统托盘图标上右键选择「退出 PHPDevo」。
+          </span>
+        </div>
+        <div>
+          <label class="checkbox">
+            <input v-model="autostart" type="checkbox" /> 开机自动启动 PHPDevo
+          </label>
+          <span class="hint" style="display: block; margin-top: 4px">
+            登录 Windows 后自动启动并最小化到托盘；与上方选项一起点击「保存设置」生效。
+          </span>
+        </div>
+      </div>
+    </div>
+
     <!-- PHP 参数 -->
     <div id="sec-php" class="card">
       <div class="card-title"><Icon name="terminal" /> PHP 参数</div>
@@ -517,6 +630,38 @@ async function uninstallService(kind: string) {
             </template>
           </div>
         </div>
+      </div>
+    </div>
+
+    <!-- 本地 HTTPS 根证书 -->
+    <div id="sec-ssl" class="card">
+      <div class="card-title">
+        <Icon name="lock" /> 本地 HTTPS 证书
+        <span class="spacer" />
+        <span class="badge" :class="ca?.trusted ? 'badge-green' : ''">
+          {{ ca?.trusted ? '已受信任' : ca?.exists ? '未受信任' : '尚未生成' }}
+        </span>
+      </div>
+      <p class="small muted" style="margin: 0 0 10px">
+        启用 HTTPS 的站点使用本机根证书签发证书。安装并信任根证书后，浏览器访问这些站点不再提示「证书无效」。
+      </p>
+      <dl v-if="ca?.exists" class="kv">
+        <dt>根证书文件</dt>
+        <dd class="mono break">{{ ca.cert_path }}</dd>
+        <dt>证书指纹</dt>
+        <dd class="mono break">{{ ca.thumbprint }}</dd>
+        <dt>HTTPS 站点</dt>
+        <dd>{{ ca.https_sites }} 个</dd>
+      </dl>
+      <div class="row-wrap" style="margin-top: 12px">
+        <button class="btn btn-sm btn-primary" :disabled="caBusy" @click="trustCa">
+          <span v-if="caBusy" class="spin" /><Icon v-else name="check" :size="13" /> 安装并信任证书
+        </button>
+        <button v-if="ca?.trusted" class="btn btn-sm" :disabled="caBusy" @click="untrustCa">取消信任</button>
+        <button class="btn btn-sm" :disabled="caBusy" @click="refreshCa"><Icon name="refresh" :size="13" /> 刷新</button>
+      </div>
+      <div class="tiny muted" style="margin-top: 8px">
+        若浏览器（如 Firefox）仍提示不受信任，请在浏览器设置中信任系统证书，或手动导入上面的根证书文件。
       </div>
     </div>
 

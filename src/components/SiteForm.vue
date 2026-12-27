@@ -8,6 +8,7 @@ const props = defineProps<{
   mode: 'create' | 'edit';
   initial?: Site | null;
   phpVersions: string[];
+  groupOptions?: string[];
   busy?: boolean;
 }>();
 const emit = defineEmits<{
@@ -19,6 +20,7 @@ const emit = defineEmits<{
 const form = reactive({
   id: '',
   name: '',
+  group: '',
   kind: 'php' as SiteKind,
   root: '',
   hostsText: '',
@@ -36,6 +38,7 @@ function reset() {
   if (props.mode === 'edit' && s) {
     form.id = s.id;
     form.name = s.name;
+    form.group = s.group ?? '';
     form.kind = s.kind === 'static' ? 'static' : 'php';
     form.root = s.root;
     form.hostsText = s.hosts.join('\n');
@@ -47,6 +50,7 @@ function reset() {
   } else {
     form.id = '';
     form.name = '';
+    form.group = '';
     form.kind = 'php';
     form.root = '';
     form.hostsText = '';
@@ -85,6 +89,8 @@ const phpOptions = computed(() => {
   return Array.from(set).sort();
 });
 
+const groupChoices = computed(() => props.groupOptions ?? []);
+
 async function pickRoot() {
   try {
     const picked = await open({ directory: true, multiple: false, title: '选择站点根目录' });
@@ -116,6 +122,7 @@ function submit() {
     const input: SiteInput = {
       id: form.id.trim() ? form.id.trim().toLowerCase() : null,
       name: form.name.trim(),
+      group: form.group.trim() || null,
       kind: form.kind,
       root: form.root.trim() ? form.root.trim() : null,
       hosts: form.addressMode === 'hosts' ? parseHosts() : [],
@@ -130,6 +137,7 @@ function submit() {
   } else {
     const patch: SitePatch = {
       name: form.name.trim(),
+      group: form.group.trim(),
       root: form.root.trim(),
       kind: form.kind,
       hosts: form.addressMode === 'hosts' ? parseHosts() : [],
@@ -151,6 +159,21 @@ function submit() {
       <div class="field">
         <label>站点名称 *</label>
         <input v-model="form.name" type="text" placeholder="例如：My App" :disabled="busy" />
+      </div>
+      <div class="field">
+        <label>分组</label>
+        <input
+          v-model="form.group"
+          type="text"
+          list="site-group-options"
+          placeholder="例如：公司项目（留空为未分组）"
+          maxlength="30"
+          :disabled="busy"
+        />
+        <datalist id="site-group-options">
+          <option v-for="g in groupChoices" :key="g" :value="g" />
+        </datalist>
+        <span class="hint">用于在站点列表中按分组筛选，最多 30 个字符</span>
       </div>
       <div class="field">
         <label>站点标识</label>

@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, onMounted, ref } from 'vue';
+import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
@@ -23,6 +23,43 @@ const router = useRouter();
 const phpVersions = ref<PhpVersion[]>([]);
 const switching = ref<Record<string, boolean>>({});
 const toggling = ref<Record<string, boolean>>({});
+const keyword = ref('');
+const groupFilter = ref('__all__');
+
+const allGroups = computed(() => {
+  const set = new Set<string>();
+  for (const s of sites.list) {
+    const g = (s.group ?? '').trim();
+    if (g) set.add(g);
+  }
+  return Array.from(set).sort((a, b) => a.localeCompare(b, 'zh-CN'));
+});
+const ungroupedCount = computed(() => sites.list.filter((s) => !(s.group ?? '').trim()).length);
+function groupCount(g: string): number {
+  return sites.list.filter((s) => (s.group ?? '').trim() === g).length;
+}
+watch(allGroups, (gs) => {
+  if (!groupFilter.value.startsWith('__') && !gs.includes(groupFilter.value)) {
+    groupFilter.value = '__all__';
+  }
+});
+const filteredSites = computed(() => {
+  const kw = keyword.value.trim().toLowerCase();
+  const gf = groupFilter.value;
+  return sites.list.filter((s) => {
+    const g = (s.group ?? '').trim();
+    if (gf === '__ungrouped__') {
+      if (g) return false;
+    } else if (gf !== '__all__') {
+      if (g !== gf) return false;
+    }
+    if (!kw) return true;
+    const hay = [s.name, s.id, g, s.root, s.php_version ?? '', s.hosts.join(' ')]
+      .join('\n')
+      .toLowerCase();
+    return hay.includes(kw);
+  });
+});
 
 onMounted(async () => {
   await sites.refresh();
@@ -101,6 +138,49 @@ async function remove(site: Site) {
       <button class="btn btn-sm btn-primary" @click="app.syncHosts()"><Icon name="upload" :size="13" /> 同步到 hosts</button>
     </div>
 
+    <div class="site-toolbar">
+      <input
+        v-model="keyword"
+        type="text"
+        class="site-search"
+        placeholder="搜索站点名称、域名、目录或分组…"
+        aria-label="搜索站点"
+      />
+      <div class="log-scopes site-group-filter">
+        <button
+          type="button"
+          class="log-chip"
+          :class="{ active: groupFilter === '__all__' }"
+          @click="groupFilter = '__all__'"
+        >
+          全部
+          <span class="log-chip-count">{{ sites.list.length }}</span>
+        </button>
+        <button
+          v-if="ungroupedCount > 0"
+          type="button"
+          class="log-chip"
+          :class="{ active: groupFilter === '__ungrouped__' }"
+          @click="groupFilter = '__ungrouped__'"
+        >
+          未分组
+          <span class="log-chip-count">{{ ungroupedCount }}</span>
+        </button>
+        <button
+          v-for="g in allGroups"
+          :key="g"
+          type="button"
+          class="log-chip"
+          :class="{ active: groupFilter === g }"
+          :title="g"
+          @click="groupFilter = g"
+        >
+          {{ g }}
+          <span class="log-chip-count">{{ groupCount(g) }}</span>
+        </button>
+      </div>
+    </div>
+
     <div class="table-wrap">
       <table class="table">
         <thead>
@@ -115,10 +195,11 @@ async function remove(site: Site) {
           </tr>
         </thead>
         <tbody>
-          <tr v-for="s in sites.list" :key="s.id">
+          <tr v-for="s in filteredSites" :key="s.id">
             <td>
               <div class="row" style="gap: 6px">
                 <strong>{{ s.name }}</strong>
+                <span v-if="s.group" class="badge" :title="`分组：${s.group}`">{{ s.group }}</span>
                 <span v-if="isBuiltin(s)" class="badge badge-violet">内置</span>
               </div>
               <div class="tiny muted mono">{{ s.id }}</div>
@@ -176,6 +257,9 @@ async function remove(site: Site) {
           </tr>
           <tr v-if="sites.list.length === 0">
             <td colspan="7" class="empty">还没有站点，点击右上角「新建站点」开始。</td>
+          </tr>
+          <tr v-else-if="filteredSites.length === 0">
+            <td colspan="7" class="empty">没有匹配的站点，试试调整搜索关键词或分组筛选。</td>
           </tr>
         </tbody>
       </table>

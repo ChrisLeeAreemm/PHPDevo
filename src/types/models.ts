@@ -52,6 +52,7 @@ export interface Settings {
   redis_port: number;
   auto_start: AutoStartSettings;
   hosts_auto_sync: boolean;
+  close_to_tray: boolean;
   php_fcgi_children: string;
   php_ini_overrides: Record<string, string>;
   php_extensions: Record<string, Record<string, boolean>>;
@@ -103,6 +104,14 @@ export interface StorageInfo {
   cache_dir: string;
   download_bytes: number;
   download_files: number;
+}
+
+export interface CaStatus {
+  exists: boolean;
+  trusted: boolean;
+  cert_path: string;
+  thumbprint: string;
+  https_sites: number;
 }
 
 export interface RuntimeConfigFile {
@@ -337,6 +346,8 @@ export interface Site {
   id: string;
   kind: SiteKind;
   name: string;
+  /** 站点分组（留空为未分组） */
+  group?: string;
   root: string;
   hosts: string[];
   php_version: string | null;
@@ -361,6 +372,7 @@ export interface Site {
 export interface SiteInput {
   id?: string | null;
   name: string;
+  group?: string | null;
   root?: string | null;
   hosts?: string[] | null;
   kind: SiteKind;
@@ -382,6 +394,7 @@ export interface SiteInput {
 
 export interface SitePatch {
   name?: string;
+  group?: string;
   root?: string;
   hosts?: string[];
   php_version?: string;

@@ -32,6 +32,14 @@
   --glass-shadow-lg: 0 32px 90px rgba(15, 23, 42, 0.26), 0 6px 18px rgba(15, 23, 42, 0.1);
   --glass-divider: rgba(15, 23, 42, 0.07);
   --mono: ui-monospace, 'Cascadia Mono', Consolas, 'Courier New', monospace;
+  /* 输入框背景（深色主题覆盖） */
+  --input-bg: #ffffff;
+  /* 页面环境光背景（中性灰白；深色主题覆盖为深色层次） */
+  --app-bg:
+    radial-gradient(760px 540px at 12% 6%, rgba(255, 255, 255, 0.95), transparent 64%),
+    radial-gradient(820px 600px at 90% 96%, rgba(210, 214, 222, 0.55), transparent 66%),
+    radial-gradient(560px 420px at 88% 0%, rgba(224, 228, 235, 0.7), transparent 66%),
+    #eef0f3;
 }
 
 * {
@@ -51,11 +59,7 @@ body {
   line-height: 1.55;
   color: var(--text);
   /* 中性灰白环境光（无彩色）：为毛玻璃提供可折射的明暗层次，避免右上角出现紫/蓝渐变 */
-  background:
-    radial-gradient(760px 540px at 12% 6%, rgba(255, 255, 255, 0.95), transparent 64%),
-    radial-gradient(820px 600px at 90% 96%, rgba(210, 214, 222, 0.55), transparent 66%),
-    radial-gradient(560px 420px at 88% 0%, rgba(224, 228, 235, 0.7), transparent 66%),
-    #eef0f3;
+  background: var(--app-bg);
   background-attachment: fixed;
   -webkit-font-smoothing: antialiased;
 }
@@ -601,7 +605,7 @@ textarea {
   padding: 7px 10px;
   border-radius: var(--radius-sm);
   border: 1px solid var(--border-strong);
-  background: #fff;
+  background: var(--input-bg);
   color: var(--text);
   font-size: 13px;
   font-family: inherit;
@@ -2197,4 +2201,187 @@ textarea {
   border-color: rgba(37, 99, 235, 0.35);
   color: var(--primary);
   background: rgba(37, 99, 235, 0.07);
+}
+
+/* ---------- 站点搜索与分组筛选 ---------- */
+.site-toolbar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px;
+}
+.site-search {
+  width: 320px;
+  max-width: 100%;
+}
+.site-group-filter {
+  flex: 1;
+  min-width: 0;
+}
+
+/* ---------- 深色主题 ---------- */
+html[data-theme='dark'] {
+  color-scheme: dark;
+  --bg: #0e1116;
+  --panel: #161a22;
+  --panel-2: #1c212b;
+  --border: #272d38;
+  --border-strong: #3a4252;
+  --text: #e6e9f0;
+  --text-2: #a7aebe;
+  --text-3: #6d7686;
+  --primary: #5b8cff;
+  --primary-hover: #7aa2ff;
+  --primary-soft: rgba(91, 140, 255, 0.15);
+  --success: #3ecf7a;
+  --success-soft: rgba(62, 207, 122, 0.14);
+  --warn: #eaa73c;
+  --warn-soft: rgba(234, 167, 60, 0.14);
+  --danger: #f06a6a;
+  --danger-soft: rgba(240, 106, 106, 0.14);
+  --violet: #a78bfa;
+  --violet-soft: rgba(167, 139, 250, 0.14);
+  --shadow: 0 1px 2px rgba(0, 0, 0, 0.4), 0 2px 12px rgba(0, 0, 0, 0.3);
+  --input-bg: #1b212b;
+  --app-bg:
+    radial-gradient(760px 540px at 12% 6%, rgba(52, 60, 78, 0.55), transparent 64%),
+    radial-gradient(820px 600px at 90% 96%, rgba(8, 10, 14, 0.7), transparent 66%),
+    radial-gradient(560px 420px at 88% 0%, rgba(40, 46, 62, 0.5), transparent 66%),
+    #0b0e13;
+  --glass-bg: linear-gradient(180deg, rgba(36, 41, 52, 0.88), rgba(27, 31, 41, 0.78));
+  --glass-bg-strong: linear-gradient(180deg, rgba(40, 45, 57, 0.93), rgba(29, 33, 44, 0.84));
+  --glass-border: rgba(255, 255, 255, 0.14);
+  --glass-highlight: inset 0 1px 0 rgba(255, 255, 255, 0.1);
+  --glass-shadow: 0 16px 44px rgba(0, 0, 0, 0.5), 0 2px 8px rgba(0, 0, 0, 0.35);
+  --glass-shadow-lg: 0 32px 90px rgba(0, 0, 0, 0.62), 0 6px 18px rgba(0, 0, 0, 0.45);
+  --glass-divider: rgba(255, 255, 255, 0.09);
+}
+html[data-theme='dark'] .sidebar {
+  background: linear-gradient(180deg, rgba(26, 31, 40, 0.84), rgba(19, 23, 31, 0.68));
+  border-right-color: rgba(255, 255, 255, 0.07);
+  box-shadow: inset -1px 0 0 rgba(0, 0, 0, 0.4), 1px 0 20px rgba(0, 0, 0, 0.28);
+}
+html[data-theme='dark'] .topbar {
+  background: linear-gradient(180deg, rgba(26, 31, 40, 0.84), rgba(20, 24, 32, 0.68));
+  border-bottom-color: rgba(255, 255, 255, 0.07);
+  box-shadow: 0 1px 0 rgba(0, 0, 0, 0.4), 0 6px 18px rgba(0, 0, 0, 0.25);
+}
+html[data-theme='dark'] .nav-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-theme='dark'] .nav-item.active {
+  background: rgba(255, 255, 255, 0.09);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.1), 0 1px 2px rgba(0, 0, 0, 0.3);
+}
+html[data-theme='dark'] .page-nav-toggle:hover,
+html[data-theme='dark'] .page-nav-toggle:focus-visible {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'] .page-nav-item:hover {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-theme='dark'] .page-nav-item.active {
+  background: rgba(255, 255, 255, 0.09);
+}
+html[data-theme='dark'] .table tbody tr:hover {
+  background: rgba(255, 255, 255, 0.035);
+}
+html[data-theme='dark'] .progress,
+html[data-theme='dark'] .res-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .modal-mask {
+  background: rgba(0, 0, 0, 0.55);
+}
+html[data-theme='dark'] .badge-green {
+  color: #6fe6a2;
+  border-color: rgba(62, 207, 122, 0.32);
+}
+html[data-theme='dark'] .badge-red {
+  color: #ff9b9b;
+  border-color: rgba(240, 106, 106, 0.32);
+}
+html[data-theme='dark'] .badge-amber {
+  color: #f3ba5f;
+  border-color: rgba(234, 167, 60, 0.32);
+}
+html[data-theme='dark'] .badge-blue {
+  border-color: rgba(91, 140, 255, 0.32);
+}
+html[data-theme='dark'] .badge-violet {
+  border-color: rgba(167, 139, 250, 0.32);
+}
+html[data-theme='dark'] .alert-warn {
+  border-color: rgba(234, 167, 60, 0.32);
+  color: #f3c26b;
+}
+html[data-theme='dark'] .alert-error {
+  border-color: rgba(240, 106, 106, 0.32);
+  color: #ffb0b0;
+}
+html[data-theme='dark'] .alert-success {
+  border-color: rgba(62, 207, 122, 0.32);
+  color: #7fe6aa;
+}
+html[data-theme='dark'] .alert-info {
+  border-color: rgba(91, 140, 255, 0.32);
+  color: #a3bcff;
+}
+html[data-theme='dark'] .btn-danger {
+  border-color: rgba(240, 106, 106, 0.4);
+}
+html[data-theme='dark'] .btn-success:hover:not(:disabled) {
+  background: #2e9d5c;
+}
+html[data-theme='dark'] .btn-danger-solid:hover:not(:disabled) {
+  background: #d95353;
+}
+html[data-theme='dark'] .toast-close:hover {
+  background: rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'] .log-item.active {
+  border-color: rgba(91, 140, 255, 0.4);
+}
+html[data-theme='dark'] .ext-list {
+  background: rgba(255, 255, 255, 0.04);
+}
+html[data-theme='dark'] .code-editor {
+  background: rgba(0, 0, 0, 0.32);
+}
+html[data-theme='dark'] .settings-save-bar {
+  background: rgba(22, 26, 34, 0.92);
+}
+html[data-theme='dark'] .log-tab-count {
+  background: rgba(255, 255, 255, 0.09);
+}
+html[data-theme='dark'] .tab.active .log-tab-count {
+  background: rgba(91, 140, 255, 0.2);
+}
+html[data-theme='dark'] .log-chip {
+  background: rgba(255, 255, 255, 0.06);
+}
+html[data-theme='dark'] .log-chip:hover {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .log-chip.active {
+  background: rgba(255, 255, 255, 0.13);
+  border-color: rgba(255, 255, 255, 0.16);
+  box-shadow: inset 0 0 0 1px rgba(255, 255, 255, 0.08);
+}
+html[data-theme='dark'] .update-notes {
+  background: rgba(0, 0, 0, 0.28);
+}
+html[data-theme='dark'] .update-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .task-pill:hover {
+  box-shadow: 0 22px 56px rgba(0, 0, 0, 0.55), 0 2px 8px rgba(0, 0, 0, 0.4),
+    inset 0 1px 0 rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .task-pill-bar {
+  background: rgba(255, 255, 255, 0.1);
+}
+html[data-theme='dark'] .topbar-update {
+  border-color: rgba(91, 140, 255, 0.4);
+  background: rgba(91, 140, 255, 0.14);
 }
