@@ -663,6 +663,20 @@ textarea {
   border-radius: 4px;
   transition: width 0.2s;
 }
+/* 不确定进度：循环滑动的进度条（安装器无百分比时使用） */
+.progress.indeterminate {
+  position: relative;
+}
+.progress.indeterminate::before {
+  content: '';
+  position: absolute;
+  top: 0;
+  bottom: 0;
+  width: 35%;
+  border-radius: 4px;
+  background: linear-gradient(90deg, #3b82f6, #22c1c3);
+  animation: task-slide 1.2s cubic-bezier(0.4, 0, 0.2, 1) infinite;
+}
 
 /* ---------- service card ---------- */
 .service-card {

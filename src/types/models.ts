@@ -73,6 +73,7 @@ export interface AppInfo {
   os_build: number;
   vcredist: string | null;
   wsl2: boolean;
+  elevated: boolean;
   settings: Settings;
 }
 
@@ -231,6 +232,10 @@ export interface HostsEntry {
 
 export interface HostsStatus {
   writable: boolean;
+  /** 当前进程是否已以管理员身份运行 */
+  elevated: boolean;
+  /** 正占用 hosts 的外部进程名（可能存在多个；无法探测时为空） */
+  locked_by: string[];
   managed_entries: HostsEntry[];
   /** 待写入：期望中有、标记块缺失（仅新增差异） */
   pending_entries: HostsEntry[];

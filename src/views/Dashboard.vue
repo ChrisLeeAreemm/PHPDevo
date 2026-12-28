@@ -5,6 +5,7 @@ import Icon from '../components/Icon.vue';
 import BrandIcon from '../components/BrandIcon.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import VcredistPrompt from '../components/VcredistPrompt.vue';
 import { useAppStore } from '../stores/app';
 import { useServicesStore } from '../stores/services';
 import { useSitesStore } from '../stores/sites';
@@ -313,7 +314,6 @@ const installedPhpCount = computed(
   () => runtimes.list.filter((r) => r.id === 'php' && r.installed).length,
 );
 const totalPhpCount = computed(() => runtimes.list.filter((r) => r.id === 'php').length || 12);
-const vcredistRuntimeInstalled = computed(() => runtimeInstalled('vcredist'));
 const defaultSite = computed(() => sites.list.find((s) => s.id === 'default') ?? null);
 const pmaRuntime = computed(() => runtimes.list.find((r) => r.id === 'phpmyadmin') ?? null);
 const pmaInstalled = computed(() => !!pmaRuntime.value?.installed);
@@ -414,19 +414,7 @@ async function createDb() {
       <Icon name="warning" :size="16" />
       <div>当前系统不满足要求：需要 Windows 10 1809+ / Windows 11 x64（检测到 build {{ app.prereq.os_build }}）。</div>
     </div>
-    <div v-if="app.prereq && !app.prereq.vcredist_ok" class="alert alert-warn">
-      <Icon name="warning" :size="16" />
-      <div style="flex: 1">
-        <strong>未检测到 Visual C++ 2015-2022 x64 运行库</strong>：缺少它时 php-cgi / mysqld 等会启动即退出。
-        请先下载并安装 VC++ 运行库。
-      </div>
-      <button v-if="!vcredistRuntimeInstalled" class="btn btn-sm" :disabled="runtimes.busy['vcredist']" @click="runtimes.install('vcredist')">
-        <Icon name="download" :size="13" /> 下载运行库
-      </button>
-      <button v-else class="btn btn-sm btn-primary" @click="app.installVcredist()">
-        <Icon name="upload" :size="13" /> 安装 VC++ 运行库
-      </button>
-    </div>
+    <VcredistPrompt />
     <div v-if="app.recovery" class="alert alert-info">
       <Icon name="info" :size="16" />
       <div style="flex: 1">

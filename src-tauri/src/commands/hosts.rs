@@ -26,14 +26,20 @@ pub async fn hosts_open_editor() -> Result<crate::models::ActionResult, AppError
             path.display()
         )));
     }
-    std::process::Command::new("notepad.exe")
+    let notepad = crate::platform::system32_exe("notepad.exe");
+    std::process::Command::new(&notepad)
         .arg(&path)
         .spawn()
         .map_err(|e| AppError::io(&path, e))?;
-    Ok(crate::models::ActionResult {
-        ok: true,
-        message: format!("已用管理员权限打开 hosts：{}", path.display()),
-    })
+    let message = if crate::platform::is_elevated() {
+        format!("已用管理员权限打开 hosts：{}", path.display())
+    } else {
+        format!(
+            "已打开 hosts（当前未以管理员身份运行，保存可能被拒绝）：{}",
+            path.display()
+        )
+    };
+    Ok(crate::models::ActionResult { ok: true, message })
 }
 
 /// 站点变更后的自动同步（仅当设置开启 hosts_auto_sync）；失败只发提示不阻断主流程。
@@ -45,10 +51,7 @@ pub fn maybe_auto_sync(app: &AppHandle, state: &crate::state::AppState) {
         let msg = if e.code() == "elevated.cancelled" {
             "hosts 未更新。可稍后在「设置 → hosts」点击「同步到 hosts」，或以管理员身份打开 hosts 文件手动编辑。".to_string()
         } else {
-            format!(
-                "{}；可在「设置 → hosts」重试，或以管理员身份打开 hosts 文件手动编辑。",
-                e.message()
-            )
+            e.message()
         };
         let _ = app.emit(
             "app://notice",

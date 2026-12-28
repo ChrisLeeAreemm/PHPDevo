@@ -21,6 +21,7 @@ import {
 } from './api/events';
 import type { UnlistenFn } from '@tauri-apps/api/event';
 import { formatBytes, procKey, RUNTIME_LABELS } from './types/models';
+import { vcredistStage } from './utils/vcredist';
 
 const route = useRoute();
 const router = useRouter();
@@ -70,6 +71,7 @@ interface Activity {
 const runtimesBusy = computed(
   () =>
     runtimes.list.some((r) => r.installing) ||
+    !!runtimes.vcredistSetup ||
     Object.keys(runtimes.extTasks).length > 0 ||
     Object.keys(runtimes.uninstalling).length > 0 ||
     Object.keys(runtimes.importing).length > 0,
@@ -95,6 +97,20 @@ const activities = computed<Activity[]>(() => {
       elapsed: migrate.elapsed,
       to: '/migrate',
       link: '查看迁移进度',
+    });
+  }
+  // VC++ 运行库自动安装：概览页与运行时页有内联进度，其余页面用悬浮胶囊展示
+  if (runtimes.vcredistSetup && route.path !== '/' && !inPage('/runtimes')) {
+    const st = vcredistStage(runtimes.progress['vcredist'] ?? null);
+    out.push({
+      id: 'vcredist-setup',
+      kind: 'runtime',
+      title: '正在安装 VC++ 运行库',
+      detail: st.detail ? `${st.label} · ${st.detail}` : st.label,
+      percent: st.percent,
+      elapsed: runtimes.vcredistSetup.elapsed,
+      to: '/runtimes',
+      link: '查看运行时',
     });
   }
   if (!inPage('/runtimes')) {

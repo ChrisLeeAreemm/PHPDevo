@@ -1,6 +1,7 @@
 import { defineStore } from 'pinia';
 import { api } from '../api/ipc';
 import {
+  errCode,
   errText,
   RUNTIME_LABELS,
   type AppErrorPayload,
@@ -22,6 +23,15 @@ export interface ExtInstallTask {
   startedAt: number;
 }
 
+/** VC++ 运行库「下载并安装」任务（一次点击自动完成下载→静默安装） */
+export interface VcredistSetupTask {
+  startedAt: number;
+  /** 已用时（秒），由 store 内定时器递增，驱动进度动画计时 */
+  elapsed: number;
+}
+
+let vcredistTimer: number | null = null;
+
 export const useRuntimesStore = defineStore('runtimes', {
   state: () => ({
     list: [] as RuntimeStatus[],
@@ -36,6 +46,8 @@ export const useRuntimesStore = defineStore('runtimes', {
     uninstalling: {} as Record<string, string>,
     /** 正在本地导入的运行时（key = 运行时 id → 显示名称） */
     importing: {} as Record<string, string>,
+    /** VC++ 运行库下载并安装任务（进行中时非空） */
+    vcredistSetup: null as VcredistSetupTask | null,
     /** 卸载 / 本地导入完成序号：通知页面刷新 PHP 版本列表等派生数据 */
     opRev: 0,
   }),
@@ -115,6 +127,38 @@ export const useRuntimesStore = defineStore('runtimes', {
         await this.refresh();
       } catch (e) {
         useAppStore().toast('error', '启动 Composer 安装失败', errText(e));
+      }
+    },
+
+    /** 下载（若尚未下载）并静默安装 VC++ 运行库：后台单一命令完成，全程展示进度动画 */
+    async setupVcredist(): Promise<boolean> {
+      if (this.vcredistSetup) return false;
+      const app = useAppStore();
+      this.vcredistSetup = { startedAt: Date.now(), elapsed: 0 };
+      if (vcredistTimer != null) window.clearInterval(vcredistTimer);
+      vcredistTimer = window.setInterval(() => {
+        if (this.vcredistSetup) this.vcredistSetup.elapsed += 1;
+      }, 1000);
+      try {
+        const r = await api.vcredistSetup();
+        app.toast(r.ok ? 'success' : 'warn', 'VC++ 运行库', r.message);
+        return r.ok;
+      } catch (e) {
+        if (errCode(e) === 'elevated.cancelled') {
+          app.toast('warn', '已取消安装', '未获得管理员授权，VC++ 运行库未安装');
+        } else {
+          app.toast('error', '安装 VC++ 运行库失败', errText(e));
+        }
+        return false;
+      } finally {
+        if (vcredistTimer != null) {
+          window.clearInterval(vcredistTimer);
+          vcredistTimer = null;
+        }
+        delete this.progress['vcredist'];
+        this.vcredistSetup = null;
+        await this.refresh();
+        await app.refreshPrereq();
       }
     },
 

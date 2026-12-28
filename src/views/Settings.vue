@@ -48,6 +48,17 @@ const hostsDiffCount = computed(() => {
   const h = hosts.value;
   return h ? h.pending_entries.length + (h.obsolete_entries?.length ?? 0) : 0;
 });
+const hostsBadge = computed<{ text: string; cls: string }>(() => {
+  const h = hosts.value;
+  if (!h) return { text: 'hosts 状态未知', cls: '' };
+  if (h.locked_by && h.locked_by.length > 0) {
+    return { text: `hosts 被占用：${h.locked_by.join('、')}`, cls: 'badge-amber' };
+  }
+  if (!h.elevated) return { text: '未以管理员运行', cls: 'badge-amber' };
+  return h.writable
+    ? { text: 'hosts 可写（管理员）', cls: 'badge-green' }
+    : { text: 'hosts 不可写', cls: 'badge-amber' };
+});
 const sysServices = ref<SystemService[]>([]);
 const sysBusy = ref<Record<string, boolean>>({});
 const storage = ref<StorageInfo | null>(null);
@@ -585,8 +596,8 @@ async function uninstallService(kind: string) {
       </div>
       <div v-if="hosts" class="col">
         <div class="row-wrap">
-          <span class="badge" :class="hosts.writable ? 'badge-green' : ''">
-            {{ hosts.writable ? 'hosts 可写' : 'hosts 不可写' }}
+          <span class="badge" :class="hostsBadge.cls">
+            {{ hostsBadge.text }}
           </span>
           <span class="badge" :class="hostsDiffCount ? 'badge-amber' : 'badge-green'">
             {{ hostsDiffCount ? `待同步 ${hostsDiffCount} 条` : '标记块已是最新' }}
@@ -800,6 +811,8 @@ async function uninstallService(kind: string) {
         <dd class="mono">{{ app.info?.paths.root }}</dd>
         <dt>系统环境</dt>
         <dd>Windows build {{ app.info?.os_build }} · VC++ 运行库 {{ app.info?.vcredist ?? '未检测到' }}</dd>
+        <dt>运行权限</dt>
+        <dd>{{ app.info?.elevated ? '管理员（已提权）' : '标准权限（无法修改 hosts / 管理服务，请以管理员身份运行）' }}</dd>
       </dl>
     </div>
   </div>

@@ -47,6 +47,8 @@ pub struct AppInfo {
     pub os_build: u32,
     pub vcredist: Option<String>,
     pub wsl2: bool,
+    /// 当前进程是否已提权（管理员令牌）
+    pub elevated: bool,
     pub settings: Settings,
 }
 
@@ -210,6 +212,10 @@ pub struct RuntimeConfigContent {
 #[derive(Clone, Debug, Serialize)]
 pub struct HostsStatus {
     pub writable: bool,
+    /// 当前进程是否已以管理员身份运行
+    pub elevated: bool,
+    /// 正占用 hosts 文件的外部进程名（Restart Manager 探测，可能为空）
+    pub locked_by: Vec<String>,
     pub managed_entries: Vec<HostsEntry>,
     /// 待写入：期望中有、标记块中缺失的条目（仅新增差异）
     pub pending_entries: Vec<HostsEntry>,

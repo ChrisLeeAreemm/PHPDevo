@@ -11,6 +11,9 @@ use crate::error::AppError;
 use crate::models::{HostsStatus, HostsSyncResult};
 use crate::state::AppState;
 
+#[cfg(windows)]
+use windows::Win32::Storage::FileSystem::{FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM};
+
 #[derive(Clone, Debug, Serialize, Deserialize, PartialEq, Eq)]
 pub struct HostsEntry {
     pub ip: String,
@@ -156,10 +159,18 @@ pub fn hosts_status(state: &AppState) -> Result<HostsStatus, AppError> {
     let desired = desired_entries(state);
     let pending_entries = compute_pending(&desired, &managed_entries);
     let obsolete_entries = compute_obsolete(&desired, &managed_entries);
-    // 只读探测：能否以写方式打开（不修改内容）
-    let writable = std::fs::OpenOptions::new().write(true).open(&path).is_ok();
+    let elevated = crate::platform::is_elevated();
+    let locked_by = lock_holders(&path);
+    // 只读探测：能否以写方式打开（不修改内容）；只读/系统属性在提权后可由同步流程清除
+    let probe_ok = std::fs::OpenOptions::new().write(true).open(&path).is_ok();
+    let readonly_blocked = file_attrs(&path)
+        .map(|a| a & (FILE_ATTRIBUTE_READONLY.0 | FILE_ATTRIBUTE_SYSTEM.0) != 0)
+        .unwrap_or(false);
+    let writable = probe_ok || (elevated && readonly_blocked && locked_by.is_empty());
     Ok(HostsStatus {
         writable,
+        elevated,
+        locked_by,
         managed_entries,
         pending_entries,
         obsolete_entries,
@@ -248,20 +259,14 @@ fn read_hosts(path: &Path) -> std::io::Result<Vec<u8>> {
 fn clear_blocking_attrs(target: &Path) -> Option<u32> {
     use std::os::windows::ffi::OsStrExt;
     use windows::core::PCWSTR;
-    use windows::Win32::Storage::FileSystem::{
-        GetFileAttributesW, SetFileAttributesW, FILE_ATTRIBUTE_READONLY, FILE_ATTRIBUTE_SYSTEM,
-        FILE_FLAGS_AND_ATTRIBUTES,
-    };
+    use windows::Win32::Storage::FileSystem::{SetFileAttributesW, FILE_FLAGS_AND_ATTRIBUTES};
     let w: Vec<u16> = target
         .as_os_str()
         .encode_wide()
         .chain(std::iter::once(0))
         .collect();
     unsafe {
-        let attrs = GetFileAttributesW(PCWSTR(w.as_ptr()));
-        if attrs == u32::MAX {
-            return None;
-        }
+        let attrs = file_attrs(target)?;
         let blocking = FILE_ATTRIBUTE_READONLY.0 | FILE_ATTRIBUTE_SYSTEM.0;
         if attrs & blocking != 0 {
             let cleared = attrs & !blocking;
@@ -313,34 +318,270 @@ fn overwrite_in_place(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
     res
 }
 
-/// 写 hosts：优先「同目录临时文件 + MoveFileEx 原子替换」（带重试、自动清除只读/系统属性）；
-/// 仍失败则回退「原地覆写」。适配 hosts 带只读属性、被安全软件短暂锁定、etc 目录禁止新建文件等场景。
-fn write_hosts(target: &Path, bytes: &[u8]) -> std::io::Result<()> {
+#[cfg(windows)]
+fn file_attrs(target: &Path) -> Option<u32> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::PCWSTR;
+    use windows::Win32::Storage::FileSystem::GetFileAttributesW;
+    let w: Vec<u16> = target
+        .as_os_str()
+        .encode_wide()
+        .chain(std::iter::once(0))
+        .collect();
+    unsafe {
+        let a = GetFileAttributesW(PCWSTR(w.as_ptr()));
+        if a == u32::MAX {
+            None
+        } else {
+            Some(a)
+        }
+    }
+}
+
+#[cfg(not(windows))]
+fn file_attrs(_target: &Path) -> Option<u32> {
+    None
+}
+
+/// 归一化 std::io::Error 中的 Win32 错误码（兼容 HRESULT_FROM_WIN32 形式）。
+fn win32_code(e: &std::io::Error) -> Option<u32> {
+    let raw = e.raw_os_error()? as u32;
+    if raw & 0xFFFF_0000 == 0x8007_0000 {
+        Some(raw & 0xFFFF)
+    } else {
+        Some(raw)
+    }
+}
+
+fn is_access_denied(e: &std::io::Error) -> bool {
+    matches!(win32_code(e), Some(5))
+}
+
+fn is_locked(e: &std::io::Error) -> bool {
+    matches!(win32_code(e), Some(32 | 33))
+}
+
+/// 探测占用指定文件的外部进程（Restart Manager，可能返回空：例如纯驱动层拦截不会产生句柄）。
+#[cfg(windows)]
+fn lock_holders(path: &Path) -> Vec<String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::{ERROR_MORE_DATA, ERROR_SUCCESS};
+    use windows::Win32::System::RestartManager::{
+        RmEndSession, RmGetList, RmRegisterResources, RmStartSession, CCH_RM_SESSION_KEY,
+        RM_PROCESS_INFO,
+    };
+    let mut names: Vec<String> = Vec::new();
+    unsafe {
+        let mut session: u32 = 0;
+        let mut key = [0u16; (CCH_RM_SESSION_KEY + 1) as usize];
+        if RmStartSession(&mut session, Some(0), PWSTR(key.as_mut_ptr())) != ERROR_SUCCESS {
+            return names;
+        }
+        let wide: Vec<u16> = path
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let files = [PCWSTR(wide.as_ptr())];
+        let mut listed = false;
+        if RmRegisterResources(session, Some(&files), None, None) == ERROR_SUCCESS {
+            let mut needed = 0u32;
+            let mut count = 0u32;
+            let mut reasons = 0u32;
+            let mut err = RmGetList(session, &mut needed, &mut count, None, &mut reasons);
+            if err == ERROR_MORE_DATA && needed > 0 {
+                let mut info = vec![RM_PROCESS_INFO::default(); needed as usize];
+                count = needed;
+                err = RmGetList(
+                    session,
+                    &mut needed,
+                    &mut count,
+                    Some(info.as_mut_ptr()),
+                    &mut reasons,
+                );
+                if err == ERROR_SUCCESS {
+                    for p in info.iter().take(count as usize) {
+                        let len = p
+                            .strAppName
+                            .iter()
+                            .position(|&c| c == 0)
+                            .unwrap_or(p.strAppName.len());
+                        let name = String::from_utf16_lossy(&p.strAppName[..len]);
+                        if !name.is_empty() && !names.contains(&name) {
+                            names.push(name);
+                        }
+                    }
+                    listed = true;
+                }
+            }
+        }
+        let _ = listed;
+        let _ = RmEndSession(session);
+    }
+    names
+}
+
+#[cfg(not(windows))]
+fn lock_holders(_path: &Path) -> Vec<String> {
+    Vec::new()
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum HostsFailureKind {
+    Locked,
+    AccessDenied,
+    Other,
+}
+
+#[derive(Debug)]
+struct HostsWriteFailure {
+    kind: HostsFailureKind,
+    path: String,
+    detail: String,
+    locked_by: Vec<String>,
+    repaired: bool,
+    elevated: bool,
+}
+
+impl std::fmt::Display for HostsWriteFailure {
+    fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
+        match self.kind {
+            HostsFailureKind::Locked => {
+                let holders = if self.locked_by.is_empty() {
+                    String::new()
+                } else {
+                    format!("（占用进程：{}）", self.locked_by.join("、"))
+                };
+                write!(
+                    f,
+                    "hosts 文件被其他程序占用，无法写入：{}{holders}。请关闭相关程序（常见为安全软件的 hosts 保护或 hosts 编辑工具）后重试，或在「设置 → hosts」手动编辑。",
+                    self.path
+                )
+            }
+            HostsFailureKind::AccessDenied if !self.elevated => write!(
+                f,
+                "没有管理员权限，无法写入：{}。请以管理员身份运行 PHPDevo 后重试。",
+                self.path
+            ),
+            HostsFailureKind::AccessDenied => write!(
+                f,
+                "拒绝访问：{}（已清除只读/系统属性{}并尝试修复文件权限）。可能被安全软件拦截或文件权限异常，请关闭安全软件的 hosts 保护后重试，或在「设置 → hosts」点击「以管理员身份打开 hosts 文件」手动编辑。",
+                self.path,
+                if self.repaired { "" } else { "失败" }
+            ),
+            HostsFailureKind::Other => {
+                write!(f, "写入 hosts 失败：{}（{}）", self.path, self.detail)
+            }
+        }
+    }
+}
+
+/// 拒绝访问时尝试修复 hosts 的可写条件（仅提权后执行；仅针对单个 hosts 文件）：
+/// 清除只读/系统属性 → icacls 授予 Administrators 完全控制 → 仍失败则 takeown 后重新授权。
+fn repair_hosts_permissions(target: &Path) -> bool {
+    // 失败路径上不再恢复原属性，保持可写属性方便后续重试/手动编辑
+    let _ = clear_blocking_attrs(target);
+    if !crate::platform::is_elevated() {
+        return false;
+    }
+    if std::fs::OpenOptions::new().write(true).open(target).is_ok() {
+        return true;
+    }
+    let p = target.to_string_lossy().to_string();
+    let icacls = crate::platform::system32_exe("icacls.exe");
+    let _ = crate::platform::run_short(&icacls, &[&p, "/grant", "*S-1-5-32-544:F"]);
+    if std::fs::OpenOptions::new().write(true).open(target).is_ok() {
+        return true;
+    }
+    let takeown = crate::platform::system32_exe("takeown.exe");
+    let _ = crate::platform::run_short(&takeown, &["/f", &p, "/a"]);
+    let _ = crate::platform::run_short(&icacls, &[&p, "/grant", "*S-1-5-32-544:F"]);
+    std::fs::OpenOptions::new().write(true).open(target).is_ok()
+}
+
+/// 写 hosts：优先「同目录临时文件 + MoveFileEx 原子替换」；失败立即回退「原地覆写」；
+/// 多轮退避重试；拒绝访问时执行一次权限修复。返回带分类的失败原因（占用 / 拒绝访问 / 其它）。
+fn write_hosts(target: &Path, bytes: &[u8]) -> Result<(), HostsWriteFailure> {
     let tmp = target.with_file_name("hosts.phpdevo.tmp");
     let mut last_err: Option<std::io::Error> = None;
-    for attempt in 0..3u64 {
+    let mut saw_locked = false;
+    let mut repaired = false;
+    let attempts = 5u64;
+    for attempt in 0..attempts {
         if attempt > 0 {
-            std::thread::sleep(std::time::Duration::from_millis(150 * attempt));
+            std::thread::sleep(std::time::Duration::from_millis(120 * attempt));
         }
+        // 1) 同目录临时文件 + MoveFileEx 原子替换（需要目标可删除/可替换）
         let saved = clear_blocking_attrs(target);
         let replaced = std::fs::write(&tmp, bytes)
             .and_then(|_| crate::platform::move_file_replace(&tmp, target));
         let _ = std::fs::remove_file(&tmp);
-        match replaced {
-            Ok(()) => {
-                restore_attrs(target, saved);
-                return Ok(());
+        if replaced.is_ok() {
+            restore_attrs(target, saved);
+            return Ok(());
+        }
+        if let Err(e) = replaced {
+            if is_locked(&e) {
+                saw_locked = true;
             }
+        }
+        restore_attrs(target, saved);
+        // 2) 原地覆写（目标被打开但允许写入共享时可用）
+        match overwrite_in_place(target, bytes) {
+            Ok(()) => return Ok(()),
             Err(e) => {
-                restore_attrs(target, saved);
+                if is_locked(&e) {
+                    saw_locked = true;
+                }
                 last_err = Some(e);
             }
         }
+        // 3) 拒绝访问：修复只读/ACL（仅一次），随后立即重试原地覆写
+        if !repaired && last_err.as_ref().map(is_access_denied).unwrap_or(false) {
+            repaired = true;
+            if repair_hosts_permissions(target) {
+                match overwrite_in_place(target, bytes) {
+                    Ok(()) => return Ok(()),
+                    Err(e) => {
+                        if is_locked(&e) {
+                            saw_locked = true;
+                        }
+                        last_err = Some(e);
+                    }
+                }
+            }
+        }
     }
-    match overwrite_in_place(target, bytes) {
-        Ok(()) => Ok(()),
-        Err(e) => Err(last_err.unwrap_or(e)),
+    let err = last_err.unwrap_or_else(|| std::io::Error::other("write hosts failed"));
+    let code = win32_code(&err);
+    let elevated = crate::platform::is_elevated();
+    let mut kind = if saw_locked || matches!(code, Some(32 | 33)) {
+        HostsFailureKind::Locked
+    } else if matches!(code, Some(5)) {
+        HostsFailureKind::AccessDenied
+    } else {
+        HostsFailureKind::Other
+    };
+    let locked_by = if kind == HostsFailureKind::Other {
+        Vec::new()
+    } else {
+        lock_holders(target)
+    };
+    if !locked_by.is_empty() {
+        kind = HostsFailureKind::Locked;
     }
+    Err(HostsWriteFailure {
+        kind,
+        path: target.to_string_lossy().to_string(),
+        detail: match code {
+            Some(c) => format!("错误码 {c}"),
+            None => err.to_string(),
+        },
+        locked_by,
+        repaired,
+        elevated,
+    })
 }
 
 /// 提权实例内执行：校验 → 备份 → 合并 → 原子替换 → 刷新 DNS。
@@ -412,7 +653,7 @@ pub fn elevated_sync(req: &Value) -> Result<Value, AppError> {
 
     let merged = merge_hosts(&text, &entries);
     let bytes = encode_preserving(enc, &merged);
-    write_hosts(&canon_hosts, &bytes).map_err(|e| AppError::io(&canon_hosts, e))?;
+    write_hosts(&canon_hosts, &bytes).map_err(|e| AppError::runtime(e.to_string()))?;
 
     prune_backups(&backup_dir, HOSTS_BACKUP_KEEP);
     let _ = crate::platform::run_short_name("ipconfig", &["/flushdns"]);
@@ -624,5 +865,81 @@ mod tests {
         ));
         assert!(!path_within(Path::new(r"D:\phpdevo\data2\x"), root));
         assert!(!path_within(Path::new(r"D:\phpdevo\data\..\evil"), root));
+    }
+
+    #[test]
+    fn win32_code_normalizes_hresult_and_classifies() {
+        let denied = std::io::Error::from_raw_os_error(0x8007_0005u32 as i32);
+        assert_eq!(win32_code(&denied), Some(5));
+        assert!(is_access_denied(&denied));
+        assert!(!is_locked(&denied));
+
+        let direct_denied = std::io::Error::from_raw_os_error(5);
+        assert!(is_access_denied(&direct_denied));
+
+        let locked = std::io::Error::from_raw_os_error(32);
+        assert!(is_locked(&locked));
+        assert!(!is_access_denied(&locked));
+    }
+
+    #[test]
+    fn failure_kind_messages_are_actionable() {
+        let locked = HostsWriteFailure {
+            kind: HostsFailureKind::Locked,
+            path: r"C:\Windows\System32\drivers\etc\hosts".into(),
+            detail: "错误码 5".into(),
+            locked_by: vec!["360tray.exe".into()],
+            repaired: false,
+            elevated: true,
+        };
+        let msg = locked.to_string();
+        assert!(msg.contains("占用"), "msg: {msg}");
+        assert!(msg.contains("360tray.exe"), "msg: {msg}");
+
+        let not_elevated = HostsWriteFailure {
+            kind: HostsFailureKind::AccessDenied,
+            path: r"C:\Windows\System32\drivers\etc\hosts".into(),
+            detail: "错误码 5".into(),
+            locked_by: vec![],
+            repaired: false,
+            elevated: false,
+        };
+        let msg = not_elevated.to_string();
+        assert!(msg.contains("管理员权限"), "msg: {msg}");
+
+        let blocked = HostsWriteFailure {
+            elevated: true,
+            repaired: true,
+            ..not_elevated
+        };
+        let msg = blocked.to_string();
+        assert!(msg.contains("拒绝访问"), "msg: {msg}");
+        assert!(msg.contains("安全软件"), "msg: {msg}");
+    }
+
+    #[test]
+    fn write_hosts_reports_locked_when_holder_blocks_writes() {
+        use std::os::windows::fs::OpenOptionsExt;
+        use windows::Win32::Storage::FileSystem::FILE_SHARE_READ;
+        let dir = std::env::temp_dir().join("phpdevo-hosts-locked-exclusive");
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(&dir).unwrap();
+        let target = dir.join("hosts");
+        std::fs::write(&target, b"old\r\n").unwrap();
+        // 其他进程只允许读共享：MoveFileEx 替换（缺 DELETE 共享）与原地写（缺 WRITE 共享）都失败
+        let holder = std::fs::OpenOptions::new()
+            .read(true)
+            .share_mode(FILE_SHARE_READ.0)
+            .open(&target)
+            .unwrap();
+        let err = write_hosts(&target, b"new\r\n").unwrap_err();
+        assert_eq!(err.kind, HostsFailureKind::Locked);
+        assert!(err.to_string().contains("占用"), "msg: {err}");
+        assert_eq!(std::fs::read(&target).unwrap(), b"old\r\n");
+        drop(holder);
+        // 占用解除后可正常写入
+        write_hosts(&target, b"new\r\n").unwrap();
+        assert_eq!(std::fs::read(&target).unwrap(), b"new\r\n");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 }

@@ -154,14 +154,23 @@ pub fn move_file_replace(src: &Path, dst: &Path) -> std::io::Result<()> {
     };
     let s = w(src);
     let d = w(dst);
+    // MoveFileExW 返回 HRESULT_FROM_WIN32(code)，统一归一化为 Win32 错误码（5 / 32 …）
     unsafe {
         MoveFileExW(
             PCWSTR(s.as_ptr()),
             PCWSTR(d.as_ptr()),
             MOVEFILE_REPLACE_EXISTING | MOVEFILE_WRITE_THROUGH,
         )
-        .map_err(|e| std::io::Error::from_raw_os_error(e.code().0))
     }
+    .map_err(|e| {
+        let raw = e.code().0 as u32;
+        let code = if raw & 0xFFFF_0000 == 0x8007_0000 {
+            raw & 0xFFFF
+        } else {
+            raw
+        };
+        std::io::Error::from_raw_os_error(code as i32)
+    })
 }
 
 /// 用系统默认程序打开文件/目录/URL（ShellExecuteW "open"）。
@@ -184,32 +193,256 @@ pub fn shell_open(target: &str) -> Result<(), AppError> {
             SW_SHOWNORMAL,
         )
     };
-    // ShellExecuteW 返回值 > 32 表示成功
-    if h.0 as isize > 32 {
+    // ShellExecuteW 返回值 > 32 表示成功，否则为错误码（如 5 = SE_ERR_ACCESSDENIED）
+    let code = h.0 as isize;
+    if code > 32 {
         Ok(())
     } else {
-        Err(AppError::runtime(format!("无法打开：{target}")))
+        Err(AppError::runtime(format!(
+            "无法打开：{target}（ShellExecute 错误码 {code}）"
+        )))
     }
 }
 
+/// 资源管理器可执行文件绝对路径（SystemRoot\explorer.exe，避免依赖 PATH 解析）。
+fn explorer_exe() -> std::path::PathBuf {
+    let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
+    let p = Path::new(&root).join("explorer.exe");
+    if p.is_file() {
+        p
+    } else {
+        Path::new("C:\\Windows\\explorer.exe").to_path_buf()
+    }
+}
+
+/// 给 explorer 参数加引号：路径以反斜杠结尾会转义闭合引号，先去掉多余尾反斜杠；
+/// 盘符根目录（C:\）本身不含空格，不加引号。
+fn quote_explorer_path(path: &Path) -> String {
+    let raw = path.to_string_lossy().to_string();
+    let trimmed = raw.trim_end_matches('\\');
+    if trimmed.len() == 2 && trimmed.ends_with(':') {
+        return format!("{trimmed}\\");
+    }
+    let clean = if trimmed.is_empty() {
+        raw.as_str()
+    } else {
+        trimmed
+    };
+    format!("\"{clean}\"")
+}
+
+/// explorer 参数：文件 → `/select,"路径"`；目录 → `"路径"`。
+fn explorer_args(path: &Path, select: bool) -> String {
+    if select {
+        format!("/select,{}", quote_explorer_path(path))
+    } else {
+        quote_explorer_path(path)
+    }
+}
+
+/// 传给 CreateProcess 的完整命令行（程序名 + 参数）。
+fn build_explorer_cmdline(exe: &Path, path: &Path, select: bool) -> String {
+    format!(
+        "{} {}",
+        quote_explorer_path(exe),
+        explorer_args(path, select)
+    )
+}
+
+/// 以当前登录用户（shell / explorer.exe 所在进程）的令牌启动 explorer：
+/// 提权进程直接 CreateProcess explorer.exe 在部分 Windows 10 环境 / 不同账户提权场景会返回
+/// ERROR_ACCESS_DENIED(5)，复用 shell 的中等完整性令牌可让窗口归属已登录用户并避免被拒。
+fn spawn_explorer_as_shell_user(path: &Path, select: bool) -> Result<(), String> {
+    use std::os::windows::ffi::OsStrExt;
+    use windows::core::{PCWSTR, PWSTR};
+    use windows::Win32::Foundation::CloseHandle;
+    use windows::Win32::Security::{
+        DuplicateTokenEx, SecurityImpersonation, TokenPrimary, TOKEN_ALL_ACCESS, TOKEN_DUPLICATE,
+        TOKEN_QUERY,
+    };
+    use windows::Win32::System::Threading::{
+        CreateProcessWithTokenW, OpenProcess, OpenProcessToken, CREATE_NO_WINDOW,
+        LOGON_WITH_PROFILE, PROCESS_INFORMATION, PROCESS_QUERY_LIMITED_INFORMATION, STARTUPINFOW,
+    };
+    use windows::Win32::UI::WindowsAndMessaging::{GetShellWindow, GetWindowThreadProcessId};
+
+    unsafe {
+        let shell = GetShellWindow();
+        if shell.0.is_null() {
+            return Err("未找到资源管理器外壳窗口".to_string());
+        }
+        let mut pid = 0u32;
+        GetWindowThreadProcessId(shell, Some(&mut pid));
+        if pid == 0 {
+            return Err("无法获取资源管理器进程号".to_string());
+        }
+        let proc = OpenProcess(PROCESS_QUERY_LIMITED_INFORMATION, false, pid)
+            .map_err(|e| format!("无法打开资源管理器进程：{e}"))?;
+        let mut token = windows::Win32::Foundation::HANDLE::default();
+        let tok_res = OpenProcessToken(proc, TOKEN_DUPLICATE | TOKEN_QUERY, &mut token);
+        let _ = CloseHandle(proc);
+        tok_res.map_err(|e| format!("无法读取资源管理器令牌：{e}"))?;
+
+        let mut dup = windows::Win32::Foundation::HANDLE::default();
+        let dup_res = DuplicateTokenEx(
+            token,
+            TOKEN_ALL_ACCESS,
+            None,
+            SecurityImpersonation,
+            TokenPrimary,
+            &mut dup,
+        );
+        let _ = CloseHandle(token);
+        dup_res.map_err(|e| format!("无法复制资源管理器令牌：{e}"))?;
+
+        let exe = explorer_exe();
+        let exe_w: Vec<u16> = exe
+            .as_os_str()
+            .encode_wide()
+            .chain(std::iter::once(0))
+            .collect();
+        let mut cmd_w: Vec<u16> = build_explorer_cmdline(&exe, path, select)
+            .encode_utf16()
+            .chain(std::iter::once(0))
+            .collect();
+        let si = STARTUPINFOW {
+            cb: std::mem::size_of::<STARTUPINFOW>() as u32,
+            ..Default::default()
+        };
+        let mut pi = PROCESS_INFORMATION::default();
+        let res = CreateProcessWithTokenW(
+            dup,
+            LOGON_WITH_PROFILE,
+            PCWSTR(exe_w.as_ptr()),
+            Some(PWSTR(cmd_w.as_mut_ptr())),
+            CREATE_NO_WINDOW,
+            None,
+            PCWSTR::null(),
+            &si,
+            &mut pi,
+        );
+        let _ = CloseHandle(dup);
+        match res {
+            Ok(()) => {
+                let _ = CloseHandle(pi.hThread);
+                let _ = CloseHandle(pi.hProcess);
+                Ok(())
+            }
+            Err(e) => Err(format!("以登录用户令牌启动资源管理器失败：{e}")),
+        }
+    }
+}
+
+/// 通过 ShellExecuteW 让外壳启动 explorer.exe。
+fn shell_execute_explorer(path: &Path, select: bool) -> Result<(), String> {
+    use windows::core::{w, PCWSTR};
+    use windows::Win32::UI::Shell::ShellExecuteW;
+    use windows::Win32::UI::WindowsAndMessaging::SW_SHOWNORMAL;
+    let exe = explorer_exe();
+    let exe_w: Vec<u16> = exe
+        .to_string_lossy()
+        .encode_utf16()
+        .chain(std::iter::once(0))
+        .collect();
+    let params = explorer_args(path, select);
+    let par_w: Vec<u16> = params.encode_utf16().chain(std::iter::once(0)).collect();
+    let h = unsafe {
+        ShellExecuteW(
+            None,
+            w!("open"),
+            PCWSTR(exe_w.as_ptr()),
+            PCWSTR(par_w.as_ptr()),
+            PCWSTR::null(),
+            SW_SHOWNORMAL,
+        )
+    };
+    let code = h.0 as isize;
+    if code > 32 {
+        Ok(())
+    } else {
+        Err(format!("ShellExecute 启动 explorer 失败（错误码 {code}）"))
+    }
+}
+
+/// 直接 CreateProcess 启动 explorer.exe（绝对路径）。
+fn spawn_explorer_direct(path: &Path, select: bool) -> Result<(), String> {
+    use std::os::windows::process::CommandExt;
+    let mut cmd = Command::new(explorer_exe());
+    cmd.creation_flags(CREATE_NO_WINDOW);
+    if select {
+        cmd.raw_arg(explorer_args(path, true));
+    } else {
+        cmd.arg(path);
+    }
+    cmd.spawn().map(|_| ()).map_err(|e| format!("{e}"))
+}
+
+/// 打开目录（分层回退，供「打开目录」按钮使用）。
+pub fn open_directory(path: &Path) -> Result<(), AppError> {
+    if !path.is_dir() {
+        return Err(AppError::runtime(format!("目录不存在：{}", path.display())));
+    }
+    let mut errs: Vec<String> = Vec::new();
+    match shell_open(&path.to_string_lossy()) {
+        Ok(()) => return Ok(()),
+        Err(e) => errs.push(e.message()),
+    }
+    match spawn_explorer_as_shell_user(path, false) {
+        Ok(()) => return Ok(()),
+        Err(e) => errs.push(e),
+    }
+    match shell_execute_explorer(path, false) {
+        Ok(()) => return Ok(()),
+        Err(e) => errs.push(e),
+    }
+    match spawn_explorer_direct(path, false) {
+        Ok(()) => return Ok(()),
+        Err(e) => errs.push(e),
+    }
+    Err(AppError::runtime(format!(
+        "无法打开目录：{}（{}）",
+        path.display(),
+        errs.join("；")
+    )))
+}
+
 /// 在文件资源管理器中显示：文件 → 选中该文件；目录 → 打开目录。
+/// 分层回退：外壳 API（SHOpenFolderAndSelectItems）→ shell 令牌启动 explorer → ShellExecuteW → 直接 spawn。
 pub fn reveal_in_explorer(path: &Path) -> Result<(), AppError> {
     if !path.exists() {
         return Err(AppError::runtime(format!("路径不存在：{}", path.display())));
     }
     #[cfg(windows)]
     {
-        use std::os::windows::process::CommandExt;
-        let mut cmd = std::process::Command::new("explorer.exe");
-        cmd.creation_flags(0x0800_0000); // CREATE_NO_WINDOW
         if path.is_dir() {
-            cmd.arg(path);
-        } else {
-            cmd.raw_arg(format!("/select,\"{}\"", path.display()));
+            return open_directory(path);
         }
-        cmd.spawn()
-            .map_err(|e| AppError::runtime(format!("无法打开资源管理器：{e}")))?;
-        Ok(())
+        let mut errs: Vec<String> = Vec::new();
+        // 1) 外壳 API：交给已运行的资源管理器定位并选中文件（不直接 spawn explorer.exe）
+        match tauri_plugin_opener::reveal_item_in_dir(path) {
+            Ok(()) => return Ok(()),
+            Err(e) => errs.push(format!("外壳定位失败：{e}")),
+        }
+        // 2) 以 shell 用户令牌启动 explorer /select
+        match spawn_explorer_as_shell_user(path, true) {
+            Ok(()) => return Ok(()),
+            Err(e) => errs.push(e),
+        }
+        // 3) ShellExecuteW 启动 explorer /select
+        match shell_execute_explorer(path, true) {
+            Ok(()) => return Ok(()),
+            Err(e) => errs.push(e),
+        }
+        // 4) 直接 CreateProcess explorer.exe /select
+        match spawn_explorer_direct(path, true) {
+            Ok(()) => return Ok(()),
+            Err(e) => errs.push(format!("直接启动资源管理器失败：{e}")),
+        }
+        Err(AppError::runtime(format!(
+            "无法打开资源管理器：{}（{}）",
+            path.display(),
+            errs.join("；")
+        )))
     }
     #[cfg(not(windows))]
     {
@@ -236,7 +469,7 @@ pub fn show_error_box(title: &str, text: &str) {
 }
 
 /// 系统目录下的系统工具完整路径（不依赖 PATH）。
-fn system32_exe(name: &str) -> std::path::PathBuf {
+pub(crate) fn system32_exe(name: &str) -> std::path::PathBuf {
     let root = std::env::var("SystemRoot").unwrap_or_else(|_| "C:\\Windows".to_string());
     Path::new(&root).join("System32").join(name)
 }
@@ -421,5 +654,32 @@ mod tests {
         assert_eq!(args[rl + 1], "HIGHEST");
         assert!(args.contains(&"/F".to_string()));
         assert!(args.contains(&AUTOSTART_TASK_NAME.to_string()));
+    }
+
+    #[test]
+    fn explorer_quoting_handles_spaces_and_trailing_backslash() {
+        let file = Path::new(r"D:\my sites\a b.txt");
+        assert_eq!(
+            explorer_args(file, true),
+            r#"/select,"D:\my sites\a b.txt""#
+        );
+        let dir = Path::new(r"D:\my sites\");
+        assert_eq!(explorer_args(dir, false), r#""D:\my sites""#);
+        // 盘符根目录不加引号，避免末尾反斜杠转义闭合引号
+        assert_eq!(explorer_args(Path::new(r"C:\"), false), r"C:\");
+        assert_eq!(explorer_args(Path::new(r"C:\"), true), r"/select,C:\");
+    }
+
+    #[test]
+    fn explorer_cmdline_includes_program_path() {
+        let exe = Path::new(r"C:\Windows\explorer.exe");
+        assert_eq!(
+            build_explorer_cmdline(exe, Path::new(r"D:\data\www\a.txt"), true),
+            r#""C:\Windows\explorer.exe" /select,"D:\data\www\a.txt""#
+        );
+        assert_eq!(
+            build_explorer_cmdline(exe, Path::new(r"D:\data\www"), false),
+            r#""C:\Windows\explorer.exe" "D:\data\www""#
+        );
     }
 }

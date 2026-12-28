@@ -142,6 +142,7 @@ pub fn run() {
             commands::app::services_start_all,
             commands::app::services_stop_all,
             commands::app::vcredist_install,
+            commands::app::vcredist_setup,
             commands::app::system_resources,
             commands::app::app_autostart_get,
             commands::app::app_autostart_set,

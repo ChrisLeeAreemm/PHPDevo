@@ -60,7 +60,7 @@ export const api = {
   settingsUpdate: (patch: SettingsPatch) => invoke<Settings>('settings_update', { patch }),
   servicesStartAll: () => invoke<ServiceStatus[]>('services_start_all'),
   servicesStopAll: () => invoke<ServiceStatus[]>('services_stop_all'),
-  vcredistInstall: () => invoke<ActionResult>('vcredist_install'),
+  vcredistSetup: () => invoke<ActionResult>('vcredist_setup'),
   appAutostartGet: () => invoke<boolean>('app_autostart_get'),
   appAutostartSet: (enabled: boolean) => invoke<boolean>('app_autostart_set', { enabled }),
 

@@ -4,9 +4,11 @@ import { open } from '@tauri-apps/plugin-dialog';
 import Icon from '../components/Icon.vue';
 import BrandIcon from '../components/BrandIcon.vue';
 import StatusBadge from '../components/StatusBadge.vue';
+import VcredistPrompt from '../components/VcredistPrompt.vue';
 import { useAppStore } from '../stores/app';
 import { useRuntimesStore } from '../stores/runtimes';
 import { api } from '../api/ipc';
+import { vcredistStage } from '../utils/vcredist';
 import { confirmAction } from '../utils/confirm';
 import {
   RUNTIME_LABELS,
@@ -542,7 +544,11 @@ function sizeText(r: RuntimeStatus): string {
   return `安装于 ${short}`;
 }
 
-const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcredist')?.installed ?? false);
+/** VC++ 运行库自动下载+安装任务（全局 store，跨页面保持） */
+const vcredistActive = computed(() => !!runtimes.vcredistSetup);
+const vcredistStageInfo = computed(() => vcredistStage(runtimes.progress['vcredist'] ?? null));
+/** VC++ 运行库是否真正安装到系统（以注册表检测为准，而非「安装包已下载」） */
+const vcredistRuntimeInstalled = computed(() => app.prereq?.vcredist_ok ?? false);
 </script>
 
 <template>
@@ -561,16 +567,8 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
       ><Icon name="refresh" :size="14" /> 刷新</button>
     </div>
 
-    <!-- 前置：VC++ 运行库 -->
-    <div v-if="app.prereq && !app.prereq.vcredist_ok" class="alert alert-warn">
-      <Icon name="warning" :size="16" />
-      <div style="flex: 1">
-        未检测到 Visual C++ 2015-2022 x64 运行库（PHP / MySQL 等运行必需）。
-        <template v-if="!vcredistInstalled">请先点击下方 vcredist 的「安装」下载并安装。</template>
-        <template v-else>运行库已下载，点击右侧按钮安装。</template>
-      </div>
-      <button v-if="vcredistInstalled" class="btn btn-sm btn-primary" @click="app.installVcredist()">安装 VC++ 运行库</button>
-    </div>
+    <!-- 前置：VC++ 运行库（一次点击自动下载并安装，带进度动画） -->
+    <VcredistPrompt />
 
     <!-- 横向分类导航栏 -->
     <div class="tabs" role="tablist">
@@ -675,9 +673,16 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
               </td>
               <td>
                 <div class="status-cell">
-                  <StatusBadge v-if="r.installing" state="installing" />
+                  <StatusBadge
+                    v-if="r.id === 'vcredist' ? vcredistActive || r.installing : r.installing"
+                    state="installing"
+                  />
+                  <StatusBadge
+                    v-else-if="r.id === 'vcredist'"
+                    :state="vcredistRuntimeInstalled ? 'installed' : 'not_installed'"
+                  />
                   <StatusBadge v-else :state="r.installed ? 'installed' : 'not_installed'" />
-                  <div v-if="sizeText(r)" class="installed-at">{{ sizeText(r) }}</div>
+                  <div v-if="r.id !== 'vcredist' && sizeText(r)" class="installed-at">{{ sizeText(r) }}</div>
                 </div>
               </td>
               <td class="tiny muted break mono">
@@ -690,7 +695,27 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
                 </div>
               </td>
               <td>
-                <div v-if="r.installing" class="col" style="gap: 4px">
+                <!-- VC++ 运行库：下载 → 静默安装自动任务进度（带循环动画与用时） -->
+                <div v-if="r.id === 'vcredist' && vcredistActive" class="col" style="gap: 6px">
+                  <div
+                    class="progress"
+                    :class="{ indeterminate: vcredistStageInfo.percent == null }"
+                  >
+                    <span
+                      v-if="vcredistStageInfo.percent != null"
+                      :style="{ width: vcredistStageInfo.percent + '%' }"
+                    />
+                  </div>
+                  <div class="tiny muted vc-row-progress">
+                    <span class="spin" aria-hidden="true" />
+                    <span>{{ vcredistStageInfo.label }}</span>
+                    <span class="vc-row-detail">{{ vcredistStageInfo.detail }}</span>
+                    <span v-if="runtimes.vcredistSetup" class="vc-row-time">
+                      已用时 {{ runtimes.vcredistSetup.elapsed }}s
+                    </span>
+                  </div>
+                </div>
+                <div v-else-if="r.installing" class="col" style="gap: 4px">
                   <div class="progress">
                     <span :style="{ width: (progressOf(r)?.pct ?? 10) + '%' }" />
                   </div>
@@ -715,6 +740,23 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
                   </div>
                 </div>
                 <div v-else class="actions">
+                  <!-- VC++ 运行库：单按钮「下载并安装」，自动下载后直接静默安装 -->
+                  <template v-if="r.id === 'vcredist'">
+                    <button class="btn btn-sm btn-primary" @click="runtimes.setupVcredist()">
+                      <Icon name="download" :size="13" /> {{ r.installed ? '安装' : '下载并安装' }}
+                    </button>
+                    <button
+                      class="btn btn-sm"
+                      title="从本地文件导入 vc_redist.x64.exe"
+                      :disabled="!!runtimes.importing[r.id]"
+                      @click="importLocal(r)"
+                    >
+                      <span v-if="runtimes.importing[r.id]" class="spin" />
+                      <Icon v-else name="upload" :size="13" />
+                      {{ runtimes.importing[r.id] ? '导入中…' : '本地导入' }}
+                    </button>
+                  </template>
+                  <template v-else>
                   <button v-if="!r.installed" class="btn btn-sm btn-primary" @click="install(r)">
                     <Icon name="download" :size="13" /> 安装
                   </button>
@@ -744,6 +786,7 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
                   >
                     <Icon name="settings" :size="13" /> 扩展
                   </button>
+                  </template>
                 </div>
               </td>
             </tr>
@@ -751,7 +794,7 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
         </table>
       </div>
       <div v-if="g.id === 'vcredist'" class="tiny muted" style="margin-top: 8px">
-        下载后需点击「安装 VC++ 运行库」静默安装（/install /quiet /norestart）。
+        点击「下载并安装」会自动下载并静默安装（/install /quiet /norestart），安装过程显示进度动画与已用时。
       </div>
     </div>
 
@@ -1152,5 +1195,27 @@ const vcredistInstalled = computed(() => runtimes.list.find((r) => r.id === 'vcr
   font-size: 12px;
   color: var(--text-2, #475569);
   font-variant-numeric: tabular-nums;
+}
+
+/* VC++ 运行库行内进度 */
+.vc-row-progress {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  flex-wrap: wrap;
+  font-variant-numeric: tabular-nums;
+}
+.vc-row-progress .spin {
+  width: 12px;
+  height: 12px;
+  flex-shrink: 0;
+}
+.vc-row-detail {
+  flex: 1;
+  min-width: 0;
+}
+.vc-row-time {
+  margin-left: auto;
+  flex-shrink: 0;
 }
 </style>

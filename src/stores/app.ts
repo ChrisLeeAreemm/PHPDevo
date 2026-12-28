@@ -121,17 +121,6 @@ export const useAppStore = defineStore('app', {
         return false;
       }
     },
-    async installVcredist(): Promise<boolean> {
-      try {
-        const r = await api.vcredistInstall();
-        this.toast(r.ok ? 'success' : 'warn', 'VC++ 运行库', r.message);
-        await this.refreshPrereq();
-        return r.ok;
-      } catch (e) {
-        this.toast('error', '安装 VC++ 运行库失败', errText(e));
-        return false;
-      }
-    },
     clearRecovery() {
       this.recovery = null;
     },
