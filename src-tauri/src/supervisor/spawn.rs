@@ -498,13 +498,14 @@ mod tests {
 
     #[test]
     fn job_terminate_kills_child_tree() {
-        // 启动 powershell 后再派生一个子进程，Job 终止后子进程也应消失
+        // 启动 powershell 后再派生一个子进程，Job 终止后子进程也应消失。
+        // 子进程用 ping.exe（启动快），避免 CI 冷启动嵌套 PowerShell 超过等待窗口导致偶发失败。
         let spec = SpawnSpec {
             exe: PathBuf::from(r"C:\Windows\System32\WindowsPowerShell\v1.0\powershell.exe"),
             args: vec![
                 OsString::from("-NoProfile"),
                 OsString::from("-Command"),
-                OsString::from("$p = Start-Process -FilePath powershell -ArgumentList '-NoProfile','-Command','Start-Sleep 600' -PassThru -WindowStyle Hidden; Write-Output $p.Id; Start-Sleep 600"),
+                OsString::from("$p = Start-Process -FilePath ping.exe -ArgumentList '-n','600','127.0.0.1' -PassThru -WindowStyle Hidden; Write-Output $p.Id; Start-Sleep 600"),
             ],
             cwd: std::env::temp_dir(),
             env: vec![],
@@ -514,9 +515,9 @@ mod tests {
         };
         let _ = std::fs::remove_file(std::env::temp_dir().join("phpdevo-test-job.stdout.log"));
         let sp = spawn_supervised(&spec).expect("spawn");
-        // 等子进程 pid 输出
+        // 等子进程 pid 输出（最多 15 秒，CI 冷启动 PowerShell 较慢）
         let mut child_pid = 0u32;
-        for _ in 0..50 {
+        for _ in 0..150 {
             if let Ok(text) =
                 std::fs::read_to_string(std::env::temp_dir().join("phpdevo-test-job.stdout.log"))
             {
