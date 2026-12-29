@@ -1402,7 +1402,9 @@ mod tests {
             SEQ.fetch_add(1, Ordering::SeqCst)
         ));
         let _ = std::fs::remove_dir_all(&root);
-        root
+        // 统一解析 8.3 短名（如 CI runner 的 TEMP 为短路径），保证 state.paths 与 canonicalize 结果一致
+        let _ = std::fs::create_dir_all(&root);
+        dunce::canonicalize(&root).unwrap_or(root)
     }
 
     fn make_state(tag: &str) -> (AppState, PathBuf) {
