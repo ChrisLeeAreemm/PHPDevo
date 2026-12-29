@@ -1,7 +1,7 @@
 {
   "name": "phpdevo",
   "private": true,
-  "version": "0.1.43",
+  "version": "0.2.0",
   "type": "module",
   "description": "PHPDevo — Windows 本地 PHP 开发环境集成工具",
   "license": "GPL-3.0-only",

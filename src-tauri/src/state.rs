@@ -319,6 +319,10 @@ impl Paths {
     pub fn hosts_backup_dir(&self) -> PathBuf {
         self.state.join("hosts-backup")
     }
+    /// B3 备份归档目录（`<ROOT>/backups`）。
+    pub fn backup_dir(&self) -> PathBuf {
+        self.root.join("backups")
+    }
 }
 
 pub fn appdata_root() -> PathBuf {
@@ -408,6 +412,10 @@ fn default_true_bool() -> bool {
     true
 }
 
+fn default_composer_mirror() -> String {
+    crate::scaffold::catalog::MIRROR_AUTO.to_string()
+}
+
 #[derive(Clone, Debug, Serialize, Deserialize)]
 #[serde(default)]
 pub struct Settings {
@@ -443,6 +451,9 @@ pub struct Settings {
     /// 未配置的运行时使用内置清单地址；自定义地址仍按清单中的官方 SHA-256 校验。
     #[serde(default)]
     pub download_sources: BTreeMap<String, String>,
+    /// B6 创建框架项目时 Composer 镜像源：auto（默认，腾讯云→阿里云→官方回退）/ aliyun / tencent / official
+    #[serde(default = "default_composer_mirror")]
+    pub composer_mirror: String,
 }
 
 impl Default for Settings {
@@ -466,6 +477,7 @@ impl Default for Settings {
             db_root_password: DEFAULT_DB_ROOT_PASSWORD.to_string(),
             cli_php_version: String::new(),
             download_sources: BTreeMap::new(),
+            composer_mirror: default_composer_mirror(),
         }
     }
 }
@@ -487,6 +499,7 @@ pub struct SettingsPatch {
     pub db_root_password: Option<String>,
     pub cli_php_version: Option<String>,
     pub download_sources: Option<BTreeMap<String, String>>,
+    pub composer_mirror: Option<String>,
 }
 
 // ---------------------------------------------------------------------------

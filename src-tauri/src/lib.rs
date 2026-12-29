@@ -1,6 +1,7 @@
 #![allow(clippy::result_large_err)]
 //! PHPDevo 库入口：模块声明、Tauri Builder、命令注册、AppState 注入、退出钩子。
 
+pub mod backup;
 pub mod cli;
 pub mod commands;
 pub mod config;
@@ -13,10 +14,12 @@ pub mod hosts;
 pub mod logs;
 pub mod migrate;
 pub mod models;
+pub mod ops;
 pub mod pecl;
 pub mod php_ext;
 pub mod platform;
 pub mod ports;
+pub mod scaffold;
 pub mod services;
 pub mod sites;
 pub mod ssl;
@@ -61,12 +64,14 @@ pub fn run() {
     };
     let app_exe = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("phpdevo.exe"));
 
-    tauri::Builder::default()
-        .plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
-            if let Some(w) = app.webview_windows().values().next() {
-                let _ = w.set_focus();
-            }
-        }))
+    let builder = tauri::Builder::default();
+    #[cfg(not(feature = "e2e"))]
+    let builder = builder.plugin(tauri_plugin_single_instance::init(|app, _argv, _cwd| {
+        if let Some(w) = app.webview_windows().values().next() {
+            let _ = w.set_focus();
+        }
+    }));
+    builder
         .plugin(tauri_plugin_shell::init())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -116,6 +121,7 @@ pub fn run() {
                 let _ = services::phpmyadmin::write_config_if_installed(&state);
                 let _ = cli::write_shims(&state);
             }
+            #[cfg(not(feature = "e2e"))]
             if let Err(e) = tray::setup(&handle) {
                 tracing::warn!("创建系统托盘失败：{e}");
             }
@@ -146,6 +152,18 @@ pub fn run() {
             commands::app::system_resources,
             commands::app::app_autostart_get,
             commands::app::app_autostart_set,
+            // backup（B3 一键备份 / 恢复）
+            commands::backup::backup_list,
+            commands::backup::backup_create,
+            commands::backup::backup_inspect,
+            commands::backup::backup_restore,
+            commands::backup::backup_delete,
+            // scaffold（B6 一键创建框架项目）
+            commands::scaffold::scaffold_catalog,
+            commands::scaffold::scaffold_preflight,
+            commands::scaffold::scaffold_create,
+            commands::scaffold::scaffold_cancel,
+            commands::scaffold::scaffold_task,
             // ssl / local ca
             commands::ssl::ssl_ca_status,
             commands::ssl::ssl_ca_trust,
@@ -187,6 +205,7 @@ pub fn run() {
             commands::site::site_create,
             commands::site::site_update,
             commands::site::site_delete,
+            commands::site::site_delete_with_options,
             commands::site::site_open_url,
             commands::site::site_get_config,
             commands::site::site_logs,
@@ -217,6 +236,8 @@ pub fn run() {
             commands::migrate::migrate_cancel,
             // composer
             commands::composer::composer_run,
+            commands::composer::composer_run_in_dir,
+            commands::composer::composer_target_info,
             commands::composer::composer_install,
         ])
         .build(tauri::generate_context!())

@@ -226,9 +226,10 @@ fn main() {
     db::create_database(&state, DbEngine::MariaDb, "phpdevo_maria")
         .expect("create database on mariadb");
     check(true, "MariaDB 建库 phpdevo_maria 成功");
-    if let StopStrategy::DbShutdown { exe, args } = &mspec.stop {
+    if let StopStrategy::DbShutdown { exe, args, env } = &mspec.stop {
         let os_args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let out = platform::run_capture(exe, &os_args, Duration::from_secs(20)).unwrap();
+        let out =
+            platform::run_capture_with_env(exe, &os_args, env, Duration::from_secs(20)).unwrap();
         check(out.status.success(), "mariadb-admin shutdown 返回成功");
     }
     let mut mexited = false;

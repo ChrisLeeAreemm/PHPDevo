@@ -35,6 +35,7 @@ const form = reactive({
   close_to_tray: true,
   auto_start: { mysql: true, mariadb: true, redis: true, cli_projects: true },
   iniOverrides: [] as { key: string; value: string }[],
+  composer_mirror: 'auto',
 });
 
 const saving = ref(false);
@@ -175,6 +176,7 @@ function loadFromSettings() {
   form.db_root_password = s.db_root_password;
   form.hosts_auto_sync = s.hosts_auto_sync;
   form.close_to_tray = s.close_to_tray ?? true;
+  form.composer_mirror = s.composer_mirror || 'auto';
   form.auto_start = { ...s.auto_start };
   form.iniOverrides = Object.entries(s.php_ini_overrides ?? {}).map(([key, value]) => ({ key, value }));
   portPreset.value = detectPortPreset();
@@ -268,6 +270,7 @@ async function save() {
       db_root_password: form.db_root_password,
       hosts_auto_sync: form.hosts_auto_sync,
       close_to_tray: form.close_to_tray,
+      composer_mirror: form.composer_mirror,
       auto_start: { ...form.auto_start },
       php_ini_overrides: overrides,
     };
@@ -433,6 +436,16 @@ async function uninstallService(kind: string) {
         <dt>系统</dt>
         <dd>Windows build {{ app.info?.os_build }} · VC++ 运行库 {{ app.info?.vcredist ?? '未检测到' }}</dd>
       </dl>
+      <div class="field" style="max-width: 460px; margin-top: 12px">
+        <label for="set-composer-mirror">Composer 镜像源</label>
+        <select id="set-composer-mirror" v-model="form.composer_mirror">
+          <option value="auto">自动（推荐：腾讯云 → 阿里云 → 官方）</option>
+          <option value="aliyun">阿里云</option>
+          <option value="tencent">腾讯云</option>
+          <option value="official">官方</option>
+        </select>
+        <span class="hint">用于「创建项目」下载 Composer 依赖时的默认镜像源，不修改全局 Composer 配置；在创建向导中可按次覆盖。</span>
+      </div>
       <div class="row-wrap" style="margin-top: 12px">
         <button class="btn btn-sm" @click="api.appOpenDir('root')"><Icon name="folder" :size="13" /> 打开根目录</button>
         <button class="btn btn-sm" @click="api.appOpenDir('logs')">打开 logs</button>

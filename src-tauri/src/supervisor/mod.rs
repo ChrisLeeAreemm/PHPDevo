@@ -471,9 +471,10 @@ pub fn stop(
                 Err(_) => false,
             }
         }
-        StopStrategy::DbShutdown { exe, args } => {
+        StopStrategy::DbShutdown { exe, args, env } => {
             let os_args: Vec<OsString> = args.iter().map(OsString::from).collect();
-            match crate::platform::run_capture(exe, &os_args, Duration::from_secs(20)) {
+            match crate::platform::run_capture_with_env(exe, &os_args, env, Duration::from_secs(20))
+            {
                 Ok(o) => o.status.success(),
                 Err(_) => false,
             }

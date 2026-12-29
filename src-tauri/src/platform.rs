@@ -95,15 +95,27 @@ pub fn run_short_name(name: &str, args: &[&str]) -> std::io::Result<Output> {
 
 /// 带超时的短命令执行；超时则终止进程并返回错误。
 pub fn run_capture(exe: &Path, args: &[OsString], timeout: Duration) -> Result<Output, AppError> {
+    run_capture_with_env(exe, args, &[], timeout)
+}
+
+/// 带显式环境变量覆盖的进程捕获（如 MySQL 客户端用 `MYSQL_PWD` 传密码，避免出现在命令行参数中）。
+pub fn run_capture_with_env(
+    exe: &Path,
+    args: &[OsString],
+    envs: &[(String, String)],
+    timeout: Duration,
+) -> Result<Output, AppError> {
     use std::os::windows::process::CommandExt;
-    let mut child = Command::new(exe)
-        .args(args)
+    let mut cmd = Command::new(exe);
+    cmd.args(args)
         .stdin(Stdio::null())
         .stdout(Stdio::piped())
         .stderr(Stdio::piped())
-        .creation_flags(CREATE_NO_WINDOW)
-        .spawn()
-        .map_err(|e| AppError::io(exe, e))?;
+        .creation_flags(CREATE_NO_WINDOW);
+    for (k, v) in envs {
+        cmd.env(k, v);
+    }
+    let mut child = cmd.spawn().map_err(|e| AppError::io(exe, e))?;
     let deadline = Instant::now() + timeout;
     loop {
         match child.try_wait() {

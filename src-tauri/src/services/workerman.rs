@@ -193,9 +193,21 @@ pub fn detect(path: &Path) -> ProjectDetection {
                 }
             }
         }
+        // 端口解析：Webman 2.x 的监听地址在 `config/process.php` 的 `webman` 进程段（`'listen' => 'http://0.0.0.0:8787'`），
+        // 旧版在 `config/server.php`；两处都没有（或不是字面量）时回退默认 8787。
+        let process_php =
+            std::fs::read_to_string(path.join("config").join("process.php")).unwrap_or_default();
         let server_php =
             std::fs::read_to_string(path.join("config").join("server.php")).unwrap_or_default();
-        det.port = parse_port(&server_php, "listen", DEFAULT_WEBMAN_PORT);
+        let from_process = parse_port(&process_php, "listen", 0);
+        let from_server = parse_port(&server_php, "listen", 0);
+        det.port = if from_process > 0 {
+            from_process
+        } else if from_server > 0 {
+            from_server
+        } else {
+            DEFAULT_WEBMAN_PORT
+        };
         det.has_windows_launcher = path.join("windows.php").is_file();
         if det.has_windows_launcher {
             det.launch_script = "windows.php".to_string();
@@ -310,6 +322,76 @@ mod tests {
         assert!(!version_satisfies("8.1", ">=8.1, >=8.2"));
         assert!(version_at_least("8.2", 8, 2));
         assert!(!version_at_least("8.1", 8, 2));
+    }
+
+    fn temp_webman_dir(tag: &str) -> std::path::PathBuf {
+        let dir = std::env::temp_dir().join(format!(
+            "phpdevo-webman-detect-{tag}-{}-{}",
+            std::process::id(),
+            std::time::SystemTime::now()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_nanos()
+        ));
+        let _ = std::fs::remove_dir_all(&dir);
+        std::fs::create_dir_all(dir.join("config")).unwrap();
+        std::fs::write(
+            dir.join("composer.json"),
+            r#"{"require":{"php":">=8.1","workerman/webman-framework":"^2.1"}}"#,
+        )
+        .unwrap();
+        dir
+    }
+
+    #[test]
+    fn detect_port_prefers_process_php_listen() {
+        // Webman 2.x 骨架：listen 在 config/process.php 的 webman 段，config/server.php 里没有 listen
+        let dir = temp_webman_dir("process");
+        std::fs::write(
+            dir.join("config").join("process.php"),
+            "<?php\nreturn [\n    'webman' => [\n        'handler' => Http::class,\n        'listen' => 'http://0.0.0.0:8788',\n        'count' => 4,\n    ],\n    'monitor' => [\n        'handler' => app\\process\\Monitor::class,\n    ],\n];\n",
+        )
+        .unwrap();
+        // server.php 存在但只有其他配置（没有 listen），不能因它回退成 8787
+        std::fs::write(
+            dir.join("config").join("server.php"),
+            "<?php\nreturn [\n    'event_loop' => '',\n    'stop_timeout' => 2,\n];\n",
+        )
+        .unwrap();
+        let det = detect(&dir);
+        assert_eq!(det.framework, "webman");
+        assert_eq!(det.port, 8788, "应读取 config/process.php 的 listen 端口");
+        let _ = std::fs::remove_dir_all(&dir);
+    }
+
+    #[test]
+    fn detect_port_falls_back_to_server_php_then_default() {
+        // 只有旧版 config/server.php（含 listen）→ 回退读取
+        let dir = temp_webman_dir("server");
+        std::fs::write(
+            dir.join("config").join("server.php"),
+            "<?php\nreturn [\n    'listen' => 'http://0.0.0.0:8799',\n];\n",
+        )
+        .unwrap();
+        let det = detect(&dir);
+        assert_eq!(
+            det.port, 8799,
+            "process.php 不存在时应回退 config/server.php"
+        );
+        let _ = std::fs::remove_dir_all(&dir);
+
+        // 两个文件都不存在（或都没有 listen）→ 默认 8787
+        let dir = temp_webman_dir("none");
+        let det = detect(&dir);
+        assert_eq!(det.port, 8787, "无配置时应回退默认端口 8787");
+        std::fs::write(
+            dir.join("config").join("process.php"),
+            "<?php\nreturn [\n    'webman' => [\n        'listen' => 'http://0.0.0.0:0',\n    ],\n];\n",
+        )
+        .unwrap();
+        let det = detect(&dir);
+        assert_eq!(det.port, 8787, "无法解析出有效端口时应回退默认 8787");
+        let _ = std::fs::remove_dir_all(&dir);
     }
 
     #[test]

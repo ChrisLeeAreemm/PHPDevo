@@ -5,7 +5,7 @@ server {
 {% if b.ssl %}    ssl_certificate "{{ cert_path }}";
     ssl_certificate_key "{{ key_path }}";
     ssl_protocols TLSv1.2 TLSv1.3;
-{% endif %}    server_name {{ site.hosts | join(sep=" ") }};
+{% endif %}    server_name {% if site.hosts | length > 0 %}{{ site.hosts | join(sep=" ") }}{% else %}_{% endif %};
 {% if b.redirect %}    return 302 {{ b.redirect }};
 {% else %}
     root "{{ root_slashes }}";

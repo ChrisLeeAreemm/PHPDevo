@@ -1,6 +1,13 @@
 import { defineStore } from 'pinia';
 import { api } from '../api/ipc';
-import { errText, type Site, type SiteInput, type SitePatch } from '../types/models';
+import {
+  errText,
+  type Site,
+  type SiteDeleteOptions,
+  type SiteDeleteReport,
+  type SiteInput,
+  type SitePatch,
+} from '../types/models';
 import { useAppStore } from './app';
 
 export const useSitesStore = defineStore('sites', {
@@ -51,16 +58,29 @@ export const useSitesStore = defineStore('sites', {
         return null;
       }
     },
-    async remove(id: string): Promise<boolean> {
+    async remove(
+      id: string,
+      options: SiteDeleteOptions = {
+        delete_config: true,
+        delete_dir: false,
+      },
+    ): Promise<{ ok: boolean; report?: SiteDeleteReport; error?: string }> {
+      const site = this.list.find((x) => x.id === id);
+      const label = site?.kind === 'webman' ? '项目' : '站点';
       try {
-        await api.siteDelete(id);
+        const report = await api.siteDeleteWithOptions(id, options);
         await this.refresh();
         await useAppStore().refreshHosts();
-        useAppStore().toast('success', '站点已删除', '代码目录保持不变');
-        return true;
+        const parts: string[] = [];
+        if (report.config_deleted) parts.push(site?.kind === 'webman' ? '项目配置' : '站点配置');
+        if (report.dir_deleted) parts.push('代码目录');
+        const title = report.config_deleted ? `${label}已删除` : '清理完成';
+        useAppStore().toast('success', title, parts.length ? `已删除：${parts.join('、')}` : '');
+        return { ok: true, report };
       } catch (e) {
-        useAppStore().toast('error', '删除站点失败', errText(e));
-        return false;
+        const msg = errText(e);
+        useAppStore().toast('error', '删除失败', msg);
+        return { ok: false, error: msg };
       }
     },
     async setEnabled(id: string, enabled: boolean): Promise<Site | null> {

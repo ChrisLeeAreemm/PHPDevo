@@ -68,6 +68,8 @@ pub async fn app_open_url(url: String) -> Result<(), AppError> {
 /// 清理下载缓存（`cache/downloads` 下的安装包文件）；存在进行中的下载（.part）时拒绝。
 #[tauri::command(rename_all = "snake_case")]
 pub async fn app_clear_cache(app: AppHandle) -> Result<u64, AppError> {
+    // 全局独占闸门（配置/环境变更）：清空下载缓存期间阻止其它并发变更操作（只清 cache/downloads）
+    let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
     let state = app.state::<AppState>();
     let dir = state.paths.cache.join("downloads");
     if !dir.is_dir() {
@@ -197,7 +199,7 @@ pub async fn settings_get(app: AppHandle) -> Result<Settings, AppError> {
     Ok(s)
 }
 
-fn validate_settings(next: &Settings) -> Result<(), AppError> {
+pub(crate) fn validate_settings(next: &Settings) -> Result<(), AppError> {
     if !PHP_VERSION_KEYS.contains(&next.default_php.as_str()) {
         return Err(AppError::runtime(
             "默认 PHP 版本无效（可选 5.6 / 7.0–7.4 / 8.1–8.6）",
@@ -278,12 +280,19 @@ fn validate_settings(next: &Settings) -> Result<(), AppError> {
             )));
         }
     }
+    let mirror = next.composer_mirror.trim().to_lowercase();
+    if !crate::scaffold::catalog::MIRROR_IDS.contains(&mirror.as_str()) {
+        return Err(AppError::runtime(
+            "Composer 镜像源无效（可选 auto / aliyun / tencent / official）",
+        ));
+    }
     Ok(())
 }
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Settings, AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
         let old = state.settings.read().clone();
         let mut next = old.clone();
         if let Some(v) = patch.default_php {
@@ -345,6 +354,9 @@ pub async fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Set
                 })
                 .collect();
         }
+        if let Some(v) = patch.composer_mirror {
+            next.composer_mirror = v.trim().to_lowercase();
+        }
         validate_settings(&next)?;
         if !next.cli_php_version.is_empty() && !state.is_php_installed(&next.cli_php_version) {
             return Err(AppError::runtime("所选命令行 PHP 版本尚未安装"));
@@ -372,6 +384,7 @@ pub async fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Set
 #[tauri::command(rename_all = "snake_case")]
 pub async fn services_start_all(app: AppHandle) -> Result<Vec<ServiceStatus>, AppError> {
     blocking(&app, |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         let auto = state.settings.read().auto_start.clone();
         let mut errors: Vec<String> = Vec::new();
         let try_start = |id: ProcId, errors: &mut Vec<String>| {
@@ -428,6 +441,7 @@ pub async fn services_start_all(app: AppHandle) -> Result<Vec<ServiceStatus>, Ap
 #[tauri::command(rename_all = "snake_case")]
 pub async fn services_stop_all(app: AppHandle) -> Result<Vec<ServiceStatus>, AppError> {
     blocking(&app, |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         crate::supervisor::stop_all(state, Some(app));
         Ok(crate::supervisor::status(state))
     })
@@ -645,5 +659,27 @@ mod tests {
             "https://mirror.example.com/a b.zip".to_string(),
         );
         assert!(validate_settings(&s3).is_err());
+    }
+
+    #[test]
+    fn composer_mirror_setting_defaults_and_whitelist() {
+        // 默认 auto；旧 settings JSON（无该字段）反序列化回落 auto
+        assert_eq!(Settings::default().composer_mirror, "auto");
+        let old = r#"{"default_php":"8.3","engine":"nginx","engine_http_port":80,"engine_https_port":443,"mysql_port":3306,"mariadb_port":3307,"redis_port":6379,"hosts_auto_sync":true,"php_fcgi_children":"4+16","php_ini_overrides":{},"php_extensions":{},"db_root_password":"root"}"#;
+        let parsed: Settings = serde_json::from_str(old).unwrap();
+        assert_eq!(parsed.composer_mirror, "auto");
+        // 白名单
+        for ok in ["auto", "aliyun", "tencent", "official"] {
+            let s = Settings {
+                composer_mirror: ok.to_string(),
+                ..Default::default()
+            };
+            assert!(validate_settings(&s).is_ok(), "应接受 {ok}");
+        }
+        let bad = Settings {
+            composer_mirror: "evil".to_string(),
+            ..Default::default()
+        };
+        assert!(validate_settings(&bad).is_err());
     }
 }

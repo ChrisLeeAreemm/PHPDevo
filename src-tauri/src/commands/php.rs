@@ -323,6 +323,11 @@ pub async fn php_extension_install(
         .cloned()
         .ok_or_else(|| AppError::runtime(format!("当前 PHP {version} 暂不支持该扩展")))?;
 
+    // 全局独占闸门（PHP 扩展变更）：本命令主体是「异步下载/解压 → 阻塞启用」，在此获取后随 async
+    // 流程持有，并在末尾 move 进 blocking 闭包由阻塞线程持有至启用完成；若 future 在进入 blocking
+    // 前被丢弃，守卫随 future 释放（此时没有仍在运行的后台任务）。
+    let op_guard = crate::ops::try_acquire(crate::ops::OpKind::PhpExt)?;
+
     let (paths, already) = {
         let st = app.state::<AppState>();
         let p = st.paths.clone();
@@ -408,6 +413,7 @@ pub async fn php_extension_install(
     emit_ext_progress(&app, &format!("ext:{version}:{ext}"), 0, None, "enable");
     let app2 = app.clone();
     blocking(&app2, move |app, state| {
+        let _op = op_guard;
         toggle_extension_impl(app, state, &version, &ext, true)
     })
     .await
@@ -437,6 +443,9 @@ pub async fn php_extension_pecl_install(
         let st = app.state::<AppState>();
         valid_version(&st, &version)?;
     }
+    // 全局独占闸门（PHP 扩展变更）：覆盖 PECL 版本查询、下载、解压放置与末尾启用全过程；
+    // 最终 move 进 blocking 闭包由阻塞线程持有至启用完成。
+    let op_guard = crate::ops::try_acquire(crate::ops::OpKind::PhpExt)?;
     let progress_id = format!("ext:{version}:{ext}");
     emit_ext_progress(&app, &progress_id, 0, None, "resolve");
     let client = crate::downloader::fetch::build_client()?;
@@ -544,6 +553,7 @@ pub async fn php_extension_pecl_install(
     emit_ext_progress(&app, &progress_id, 0, None, "enable");
     let app2 = app.clone();
     let mut diff = blocking(&app2, move |app_h, state| {
+        let _op = op_guard;
         toggle_extension_impl(app_h, state, &version, &ext, true)
     })
     .await?;

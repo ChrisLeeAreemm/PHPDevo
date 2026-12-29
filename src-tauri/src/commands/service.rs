@@ -19,6 +19,8 @@ pub async fn service_list(app: AppHandle) -> Result<Vec<ServiceStatus>, AppError
 #[tauri::command(rename_all = "snake_case")]
 pub async fn service_start(app: AppHandle, id: ProcId) -> Result<ServiceStatus, AppError> {
     blocking(&app, move |app, state| {
+        // 全局独占闸门：守卫随阻塞任务结束（成功/失败/panic）释放
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         crate::supervisor::start(state, &id, app)
     })
     .await
@@ -27,6 +29,7 @@ pub async fn service_start(app: AppHandle, id: ProcId) -> Result<ServiceStatus, 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn service_stop(app: AppHandle, id: ProcId) -> Result<ServiceStatus, AppError> {
     blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         crate::supervisor::stop(state, &id, None, Some(app))?;
         Ok(crate::supervisor::status(state)
             .into_iter()
@@ -47,6 +50,7 @@ pub async fn service_stop(app: AppHandle, id: ProcId) -> Result<ServiceStatus, A
 #[tauri::command(rename_all = "snake_case")]
 pub async fn service_restart(app: AppHandle, id: ProcId) -> Result<ServiceStatus, AppError> {
     blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         crate::supervisor::restart(state, &id, app)
     })
     .await
@@ -93,6 +97,7 @@ fn rollback_engine(
 #[tauri::command(rename_all = "snake_case")]
 pub async fn engine_set(app: AppHandle, kind: EngineKind) -> Result<EngineKind, AppError> {
     blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         let cur_kind = state.settings.read().engine;
 
         // 服务模式约束：当前引擎的系统服务已安装时禁止切换（同一引擎只允许一种模式）
@@ -185,6 +190,7 @@ pub async fn engine_set(app: AppHandle, kind: EngineKind) -> Result<EngineKind, 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn engine_reload(app: AppHandle) -> Result<ReloadReport, AppError> {
     blocking(&app, |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         let kind = state.settings.read().engine;
         let service_installed = crate::services::system_service::is_installed(kind);
         let running = state.is_running(&ProcId::Engine);
@@ -280,6 +286,7 @@ pub async fn service_mode_install(
     kind: String,
 ) -> Result<ServiceTaskResult, AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         let engine_kind = EngineKind::parse(&kind);
         if let Some(ek) = engine_kind {
             if state.settings.read().engine == ek && state.is_running(&ProcId::Engine) {
@@ -329,6 +336,7 @@ pub async fn service_mode_uninstall(
     kind: String,
 ) -> Result<ServiceTaskResult, AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Service)?;
         let req = json!({ "kind": kind, "root": state.paths.root.to_string_lossy() });
         let v = crate::elevated::run_privileged(&state.app_exe, "service-uninstall", &req)?;
         Ok(ServiceTaskResult {
@@ -352,6 +360,7 @@ pub async fn db_create_database(
     name: String,
 ) -> Result<(), AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Database)?;
         let db = match engine.as_str() {
             "mysql" => crate::services::DbEngine::Mysql,
             "mariadb" => crate::services::DbEngine::MariaDb,

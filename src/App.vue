@@ -5,18 +5,23 @@ import Icon from './components/Icon.vue';
 import PageNav from './components/PageNav.vue';
 import { pageNavFor } from './pageNav';
 import { useAppStore } from './stores/app';
+import { useBackupStore } from './stores/backup';
 import { useMigrateStore } from './stores/migrate';
 import { useServicesStore } from './stores/services';
 import { useSitesStore } from './stores/sites';
 import { useRuntimesStore } from './stores/runtimes';
+import { useScaffoldStore } from './stores/scaffold';
 import { useUpdateStore } from './stores/update';
 import {
   onAppNotice,
+  onBackupProgress,
   onDownloadProgress,
   onEngineChanged,
   onMigrateDbProgress,
   onRuntimeError,
   onRuntimeInstalled,
+  onScaffoldOutput,
+  onScaffoldProgress,
   onServiceStatus,
 } from './api/events';
 import type { UnlistenFn } from '@tauri-apps/api/event';
@@ -26,19 +31,23 @@ import { vcredistStage } from './utils/vcredist';
 const route = useRoute();
 const router = useRouter();
 const app = useAppStore();
+const backup = useBackupStore();
 const services = useServicesStore();
 const sites = useSitesStore();
 const runtimes = useRuntimesStore();
+const scaffold = useScaffoldStore();
 const migrate = useMigrateStore();
 const update = useUpdateStore();
 
 const nav = [
   { to: '/', icon: 'dashboard', label: '概览' },
   { to: '/sites', icon: 'sites', label: '站点' },
+  { to: '/create', icon: 'wand', label: '创建项目' },
   { to: '/projects', icon: 'projects', label: 'CLI 项目' },
   { to: '/runtimes', icon: 'runtimes', label: '运行时' },
   { to: '/composer', icon: 'terminal', label: 'Composer' },
   { to: '/migrate', icon: 'migrate', label: '迁移' },
+  { to: '/backup', icon: 'backup', label: '备份恢复' },
   { to: '/ports', icon: 'ports', label: '端口' },
   { to: '/logs', icon: 'logs', label: '日志' },
   { to: '/settings', icon: 'settings', label: '设置' },
@@ -59,7 +68,7 @@ const pageNav = computed(() => pageNavFor(route.path));
 
 interface Activity {
   id: string;
-  kind: 'migrate' | 'runtime' | 'ext' | 'uninstall' | 'import';
+  kind: 'migrate' | 'runtime' | 'ext' | 'uninstall' | 'import' | 'backup' | 'scaffold';
   title: string;
   detail: string;
   percent: number | null;
@@ -79,6 +88,8 @@ const runtimesBusy = computed(
 
 function isNavBusy(to: string): boolean {
   if (to === '/migrate') return migrate.importing;
+  if (to === '/backup') return backup.busy;
+  if (to === '/create') return scaffold.creating;
   if (to === '/runtimes') return runtimesBusy.value;
   return false;
 }
@@ -86,6 +97,33 @@ function isNavBusy(to: string): boolean {
 const activities = computed<Activity[]>(() => {
   const out: Activity[] = [];
   const inPage = (p: string) => route.path.startsWith(p);
+  if (inPage('/create')) {
+    // 创建项目页内有完整阶段与日志，不重复显示胶囊
+  } else if (scaffold.creating) {
+    out.push({
+      id: 'scaffold',
+      kind: 'scaffold',
+      title: `正在创建 ${scaffold.selectedSpec?.name ?? ''} 项目`.trim(),
+      detail: scaffold.progressMessage || '准备中…',
+      percent: scaffold.progressPercent,
+      elapsed: scaffold.elapsed,
+      to: '/create',
+      link: '查看创建进度',
+    });
+  }
+  // 备份 / 恢复：在备份页时已有完整进度卡片，其他页面通过悬浮胶囊展示
+  if (backup.busy && !inPage('/backup')) {
+    out.push({
+      id: 'backup',
+      kind: 'backup',
+      title: backup.title,
+      detail: backup.message,
+      percent: backup.percent,
+      elapsed: backup.elapsed,
+      to: '/backup',
+      link: '查看备份进度',
+    });
+  }
   // 迁移：在迁移页时已有完整进度卡片，其他页面通过悬浮胶囊展示
   if (migrate.importing && !inPage('/migrate')) {
     out.push({
@@ -259,6 +297,9 @@ onMounted(async () => {
       }),
       onAppNotice((n) => app.pushNotice(n)),
       onMigrateDbProgress((p) => migrate.handleDbProgress(p)),
+      onBackupProgress((p) => backup.handleProgress(p)),
+      onScaffoldProgress((p) => scaffold.handleProgress(p)),
+      onScaffoldOutput((o) => scaffold.handleOutput(o)),
     ]);
   } catch {
     /* 纯浏览器预览环境无 Tauri 事件 */

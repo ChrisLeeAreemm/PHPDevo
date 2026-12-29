@@ -246,7 +246,11 @@ pub async fn migrate_import_sites(
     app: AppHandle,
     sites: Vec<MigrateSiteInput>,
 ) -> Result<MigrateSitesReport, AppError> {
-    blocking(&app, move |app, state| import_sites(app, state, sites)).await
+    blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Migrate)?;
+        import_sites(app, state, sites)
+    })
+    .await
 }
 
 fn import_sites(
@@ -421,7 +425,11 @@ pub async fn migrate_import_databases(
     app: AppHandle,
     input: MigrateDbInput,
 ) -> Result<MigrateDbReport, AppError> {
-    blocking(&app, move |app, state| import_databases(app, state, input)).await
+    blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Migrate)?;
+        import_databases(app, state, input)
+    })
+    .await
 }
 
 /// 迁移结束（成功、失败或取消）时清理本次迁移的所有临时文件与目录：

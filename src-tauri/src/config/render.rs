@@ -757,6 +757,18 @@ mod tests {
         assert!(plain.contains("index index.php index.html index.htm;"));
         assert!(plain.contains("try_files $uri $uri/ /index.php?$query_string;"));
         assert!(plain.contains("gzip on;"));
+        // 端口模式（hosts 为空）：server_name 回落 "_"，不能生成非法的 "server_name ;"（nginx 会拒绝加载）
+        let mut port_site = mk("port");
+        port_site.address_mode = crate::sites::AddressMode::Port;
+        port_site.hosts = vec![];
+        port_site.listen_port = 8091;
+        let ng_port = render_site_nginx(&port_site).unwrap();
+        assert!(ng_port.contains("server_name _;"));
+        assert!(!ng_port.contains("server_name ;"));
+        assert!(ng_port.contains("listen 8091;"));
+        let ap_port =
+            render_site_apache(&port_site, Path::new("D:/root/runtime/apache/logs")).unwrap();
+        assert!(ap_port.contains("ServerName localhost"));
         let pma = mk("__phpmyadmin");
         let ng_pma = render_site_nginx(&pma).unwrap();
         assert!(ng_pma.contains("index index.php index.html index.htm;"));

@@ -3,10 +3,10 @@ import { computed, onMounted, ref, watch } from 'vue';
 import { useRouter } from 'vue-router';
 import Icon from '../components/Icon.vue';
 import ToggleSwitch from '../components/ToggleSwitch.vue';
+import DeleteSiteModal from '../components/DeleteSiteModal.vue';
 import { useAppStore } from '../stores/app';
 import { useSitesStore } from '../stores/sites';
 import { api } from '../api/ipc';
-import { confirmAction } from '../utils/confirm';
 import {
   PHP_VERSIONS,
   SITE_KIND_LABELS,
@@ -25,6 +25,7 @@ const switching = ref<Record<string, boolean>>({});
 const toggling = ref<Record<string, boolean>>({});
 const keyword = ref('');
 const groupFilter = ref('__all__');
+const deleteTarget = ref<Site | null>(null);
 
 const allGroups = computed(() => {
   const set = new Set<string>();
@@ -108,14 +109,9 @@ async function toggleEnabled(site: Site, enable: boolean) {
   }
 }
 
-async function remove(site: Site) {
+function remove(site: Site) {
   if (isBuiltin(site)) return;
-  const ok = await confirmAction(
-    `确认删除站点「${site.name}」？\n\n将停止关联的 CLI 项目并移除站点配置，不会删除你的代码目录：\n${site.root}`,
-    { title: '删除站点', okLabel: '删除', cancelLabel: '取消' },
-  );
-  if (!ok) return;
-  await sites.remove(site.id);
+  deleteTarget.value = site;
 }
 </script>
 
@@ -127,6 +123,7 @@ async function remove(site: Site) {
       </div>
       <span class="spacer" />
       <button class="btn" @click="router.push('/composer')"><Icon name="terminal" :size="14" /> Composer</button>
+      <button class="btn" @click="router.push('/create?new=1')"><Icon name="wand" :size="14" /> 创建框架项目</button>
       <button class="btn btn-primary" @click="router.push('/sites/new')"><Icon name="plus" :size="14" /> 新建站点</button>
     </div>
 
@@ -249,7 +246,7 @@ async function remove(site: Site) {
                 </button>
                 <button class="btn btn-sm" title="运行 Composer" @click="router.push(`/composer?site=${encodeURIComponent(s.id)}`)"><Icon name="terminal" :size="13" /></button>
                 <button class="btn btn-sm" @click="router.push(`/sites/${s.id}`)"><Icon name="edit" :size="13" /> 编辑</button>
-                <button class="btn btn-sm btn-danger" :disabled="isBuiltin(s)" :title="isBuiltin(s) ? '内置站点不可删除' : '删除站点（不删用户代码）'" @click="remove(s)">
+                <button class="btn btn-sm btn-danger" :disabled="isBuiltin(s)" :title="isBuiltin(s) ? '内置站点不可删除' : '删除站点（可选删除代码目录/数据库）'" @click="remove(s)">
                   <Icon name="trash" :size="13" />
                 </button>
               </div>
@@ -264,5 +261,12 @@ async function remove(site: Site) {
         </tbody>
       </table>
     </div>
+
+    <DeleteSiteModal
+      :visible="!!deleteTarget"
+      :site="deleteTarget"
+      @close="deleteTarget = null"
+      @deleted="deleteTarget = null"
+    />
   </div>
 </template>

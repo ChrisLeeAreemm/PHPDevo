@@ -5,6 +5,7 @@ use std::collections::BTreeMap;
 use serde::{Deserialize, Serialize};
 
 use crate::hosts::HostsEntry;
+use crate::scaffold::log::OutputTag;
 use crate::sites::{CliRuntimeChoice, Site};
 use crate::state::{Paths, Settings};
 use crate::supervisor::ProcId;
@@ -272,16 +273,59 @@ pub struct ImportOutcome {
     pub detection: ProjectDetection,
 }
 
+/// 删除站点/CLI 项目的可选项：默认仅删除配置，代码目录默认保留。
+#[derive(Clone, Debug, Deserialize)]
+pub struct SiteDeleteOptions {
+    #[serde(default = "default_delete_config")]
+    pub delete_config: bool,
+    #[serde(default)]
+    pub delete_dir: bool,
+}
+
+fn default_delete_config() -> bool {
+    true
+}
+
+#[derive(Clone, Debug, Serialize)]
+pub struct SiteDeleteReport {
+    pub config_deleted: bool,
+    pub dir_deleted: bool,
+}
+
 #[derive(Clone, Debug, Serialize)]
 pub struct ComposerResult {
     pub code: i32,
     pub output_tail: String,
+    /// 实际执行的工作目录（自动定位后）
+    pub work_dir: String,
+    /// work_dir 是否由输入目录向上定位得到（两者规范化后不同）
+    pub auto_located: bool,
+}
+
+/// Composer 目标目录探测结果（站点根 / 任意目录，供前端展示与提示）。
+#[derive(Clone, Debug, Serialize)]
+pub struct ComposerTargetInfo {
+    /// 用户输入 / 站点原始 root
+    pub input_dir: String,
+    /// 解析后的实际工作目录
+    pub work_dir: String,
+    /// 输入目录是否存在且为目录（相对路径一律 false）
+    pub dir_exists: bool,
+    /// work_dir 下是否存在 composer.json 文件
+    pub has_composer_json: bool,
+    pub auto_located: bool,
+    /// 实际将使用的 PHP 版本（已安装），无可用 PHP 时为 None
+    pub php_version: Option<String>,
+    /// composer.phar 是否已安装
+    pub composer_installed: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]
 pub struct ComposerOutput {
     pub site_id: String,
     pub stream: String,
+    /// 语义标签（复用 scaffold 构建输出分类：进度/下载/安装/配置/成功/提醒/警告/错误/失败…）
+    pub tag: OutputTag,
     pub line: String,
 }
 

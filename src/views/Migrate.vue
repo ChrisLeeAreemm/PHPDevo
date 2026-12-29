@@ -345,7 +345,6 @@ onMounted(async () => {
         <div class="card">
           <div class="card-title mig-db-section-title">
             <Icon name="runtimes" :size="16" /> 数据库迁移
-            <span class="tiny muted" style="font-weight: 400">选择要迁移的数据库，可单独执行</span>
           </div>
           <div v-if="!currentEnv.db_servers.length" class="mig-db-empty">
             <Icon name="info" :size="18" />

@@ -31,10 +31,12 @@ pub enum StopStrategy {
         exe: PathBuf,
         prefix: String,
     },
-    /// 数据库: `<mysqladmin.exe> -h127.0.0.1 -P<port> -uroot -p<pwd> shutdown`
+    /// 数据库: `<mysqladmin.exe> -h127.0.0.1 -P<port> -uroot shutdown`；
+    /// root 密码经 `env`（`MYSQL_PWD`）传入，不出现在命令行中。
     DbShutdown {
         exe: PathBuf,
         args: Vec<String>,
+        env: Vec<(String, String)>,
     },
     /// redis: `<redis-cli.exe> -p <port> shutdown nosave`
     RedisShutdown {
@@ -224,15 +226,13 @@ pub fn stop_strategy(state: &AppState, id: &ProcId) -> Result<StopStrategy, AppE
         ProcId::PhpFcg(_) => Ok(StopStrategy::Kill),
         ProcId::Mysql => Ok(StopStrategy::DbShutdown {
             exe: paths.mysql_bin("mysqladmin.exe"),
-            args: db_admin_args(settings.mysql_port, &settings.db_root_password, "shutdown"),
+            args: db_admin_args(settings.mysql_port, "shutdown"),
+            env: db_admin_env(&settings.db_root_password),
         }),
         ProcId::MariaDb => Ok(StopStrategy::DbShutdown {
             exe: mariadb_admin_exe(paths),
-            args: db_admin_args(
-                settings.mariadb_port,
-                &settings.db_root_password,
-                "shutdown",
-            ),
+            args: db_admin_args(settings.mariadb_port, "shutdown"),
+            env: db_admin_env(&settings.db_root_password),
         }),
         ProcId::Redis => Ok(StopStrategy::RedisShutdown {
             exe: paths.redis_bin("redis-cli.exe"),
@@ -243,14 +243,24 @@ pub fn stop_strategy(state: &AppState, id: &ProcId) -> Result<StopStrategy, AppE
     }
 }
 
-pub fn db_admin_args(port: u16, password: &str, cmd: &str) -> Vec<String> {
+/// 数据库管理客户端（mysqladmin / mariadb-admin）参数：密码不进入命令行，
+/// 改由 `db_admin_env` 生成的环境变量（`MYSQL_PWD`）传入，避免被进程列表/审计日志看到。
+pub fn db_admin_args(port: u16, cmd: &str) -> Vec<String> {
     vec![
         "-h127.0.0.1".to_string(),
         format!("-P{port}"),
         "-uroot".to_string(),
-        format!("-p{password}"),
         cmd.to_string(),
     ]
+}
+
+/// 数据库管理客户端的环境变量：密码非空时返回 `MYSQL_PWD`，空密码不设置（保持无密码登录行为）。
+pub fn db_admin_env(password: &str) -> Vec<(String, String)> {
+    if password.is_empty() {
+        Vec::new()
+    } else {
+        vec![("MYSQL_PWD".to_string(), password.to_string())]
+    }
 }
 
 pub fn mariadb_admin_exe(paths: &crate::state::Paths) -> PathBuf {
@@ -298,4 +308,33 @@ fn write_if_changed(path: &Path, content: &str) -> Result<(), AppError> {
         std::fs::create_dir_all(parent).map_err(|e| AppError::io(parent, e))?;
     }
     std::fs::write(path, content).map_err(|e| AppError::io(path, e))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn db_admin_args_never_contain_password() {
+        let args = db_admin_args(3306, "shutdown");
+        assert!(args.iter().any(|a| a == "-h127.0.0.1"));
+        assert!(args.iter().any(|a| a == "-P3306"));
+        assert!(args.iter().any(|a| a == "-uroot"));
+        assert_eq!(args.last().map(String::as_str), Some("shutdown"));
+        assert!(
+            !args.iter().any(|a| a.starts_with("-p")),
+            "密码不应出现在命令行: {args:?}"
+        );
+        // 不允许任何参数携带 root 密码（仅允许 -uroot 用户参数）
+        assert!(args.iter().all(|a| !a.contains("root") || a == "-uroot"));
+    }
+
+    #[test]
+    fn db_admin_env_passes_password_via_mysql_pwd() {
+        assert_eq!(
+            db_admin_env("root"),
+            vec![("MYSQL_PWD".to_string(), "root".to_string())]
+        );
+        assert!(db_admin_env("").is_empty());
+    }
 }

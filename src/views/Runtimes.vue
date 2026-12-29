@@ -793,9 +793,6 @@ const vcredistRuntimeInstalled = computed(() => app.prereq?.vcredist_ok ?? false
           </tbody>
         </table>
       </div>
-      <div v-if="g.id === 'vcredist'" class="tiny muted" style="margin-top: 8px">
-        点击「下载并安装」会自动下载并静默安装（/install /quiet /norestart），安装过程显示进度动画与已用时。
-      </div>
     </div>
 
     <!-- 扩展管理弹窗 -->

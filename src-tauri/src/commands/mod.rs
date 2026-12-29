@@ -1,6 +1,7 @@
 //! Tauri IPC 命令实现（第 7 章）。命令只做参数校验 + 调用 + 事件，阻塞工作放入 spawn_blocking。
 
 pub mod app;
+pub mod backup;
 pub mod cli;
 pub mod composer;
 pub mod hosts;
@@ -10,6 +11,7 @@ pub mod php;
 pub mod ports;
 pub mod project;
 pub mod runtime;
+pub mod scaffold;
 pub mod service;
 pub mod site;
 pub mod ssl;

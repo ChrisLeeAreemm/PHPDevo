@@ -2,12 +2,12 @@
 import { computed, onMounted, ref } from 'vue';
 import { useRouter } from 'vue-router';
 import ProjectImportWizard from '../components/ProjectImportWizard.vue';
+import DeleteSiteModal from '../components/DeleteSiteModal.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import Icon from '../components/Icon.vue';
 import { useAppStore } from '../stores/app';
 import { useServicesStore } from '../stores/services';
 import { useSitesStore } from '../stores/sites';
-import { confirmAction } from '../utils/confirm';
 import {
   cliId,
   procKey,
@@ -24,6 +24,7 @@ const router = useRouter();
 
 const wizardOpen = ref(false);
 const busy = ref<Record<string, boolean>>({});
+const deleteTarget = ref<Site | null>(null);
 
 onMounted(async () => {
   await Promise.all([sites.refresh(), services.refresh()]);
@@ -66,13 +67,12 @@ async function stop(site: Site) {
   }
 }
 
-async function remove(site: Site) {
-  const ok = await confirmAction(
-    `确认删除项目「${site.name}」？\n\n将停止该项目并移除项目记录，不会删除项目文件：\n${site.root}`,
-    { title: '删除项目', okLabel: '删除', cancelLabel: '取消' },
-  );
-  if (!ok) return;
-  await sites.remove(site.id);
+function remove(site: Site) {
+  deleteTarget.value = site;
+}
+
+async function onDeleted() {
+  deleteTarget.value = null;
   await services.refresh();
 }
 
@@ -90,6 +90,9 @@ async function onImported() {
       <span class="spacer" />
       <button class="btn" @click="router.push('/composer')">
         <Icon name="terminal" :size="14" /> Composer
+      </button>
+      <button class="btn" @click="router.push('/create?framework=webman')">
+        <Icon name="wand" :size="14" /> 新建 Webman 项目
       </button>
       <button class="btn btn-primary" @click="wizardOpen = true"><Icon name="plus" :size="14" /> 导入项目</button>
     </div>
@@ -151,7 +154,9 @@ async function onImported() {
                 <button class="btn btn-sm" title="运行 Composer" @click="router.push(`/composer?site=${encodeURIComponent(s.id)}`)">
                   <Icon name="terminal" :size="13" />
                 </button>
-                <button class="btn btn-sm btn-danger" title="删除项目" @click="remove(s)"><Icon name="trash" :size="13" /></button>
+                <button class="btn btn-sm btn-danger" title="删除项目（可选删除代码目录/数据库）" @click="remove(s)">
+                  <Icon name="trash" :size="13" />
+                </button>
               </div>
             </td>
           </tr>
@@ -165,5 +170,12 @@ async function onImported() {
     </div>
 
     <ProjectImportWizard :visible="wizardOpen" @close="wizardOpen = false" @imported="onImported" />
+
+    <DeleteSiteModal
+      :visible="!!deleteTarget"
+      :site="deleteTarget"
+      @close="deleteTarget = null"
+      @deleted="onDeleted"
+    />
   </div>
 </template>

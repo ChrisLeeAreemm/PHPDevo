@@ -31,6 +31,8 @@ const paths: Record<string, string> = {
   tray: 'M4 5h16v10H4zM9 19h6M12 15v4',
   lock: 'M6 11h12v9H6zM8 11V8a4 4 0 018 0v3',
   theme: 'M12 3a9 9 0 109 9 7 7 0 01-9-9z',
+  backup: 'M4 7l2-3h12l2 3v11H4zM4 7h16M9 12h6M9 16h6',
+  wand: 'M4 20L15 9M13 4l1.2 3.3L17.5 8.5l-3.3 1.2L13 13l-1.2-3.3L8.5 8.5l3.3-1.2zM18.5 14l.8 2.2 2.2.8-2.2.8-.8 2.2-.8-2.2-2.2-.8 2.2-.8z',
 };
 </script>
 

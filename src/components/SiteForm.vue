@@ -220,7 +220,7 @@ function submit() {
             <Icon name="folder" :size="14" /> 在文件资源管理器中显示
           </button>
         </div>
-        <span class="hint">目录需已存在，留空时会自动创建；删除站点不会删除此目录</span>
+        <span class="hint">目录需已存在，留空时会自动创建；删除站点时可选择是否同时删除此目录（默认保留）</span>
       </div>
       <div class="field">
         <label>访问方式</label>

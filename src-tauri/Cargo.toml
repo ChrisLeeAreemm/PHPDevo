@@ -1,6 +1,6 @@
 [package]
 name = "phpdevo"
-version = "0.1.43"
+version = "0.2.0"
 description = "PHPDevo — Windows 本地 PHP 开发环境集成工具"
 authors = ["PHPDevo"]
 license = "GPL-3.0-only"
@@ -9,6 +9,12 @@ edition = "2021"
 [lib]
 name = "phpdevo_lib"
 crate-type = ["staticlib", "cdylib", "rlib"]
+
+[features]
+default = []
+# 仅用于后台自动化端到端测试：跳过 single-instance 与系统托盘，
+# 使测试实例可与用户正在运行的 PHPDevo 并存而不互相干扰；不影响正常构建。
+e2e = []
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }

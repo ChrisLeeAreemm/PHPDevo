@@ -312,6 +312,11 @@ fn parse_migrated(text: &str) -> Option<SiteStore> {
     serde_json::from_value(v).ok()
 }
 
+/// 从 JSON 文本解析站点库（含旧版数据迁移）；供备份恢复严格校验使用（不回落默认值）。
+pub fn parse_store(text: &str) -> Option<SiteStore> {
+    parse_migrated(text)
+}
+
 impl SiteStore {
     pub fn load(path: &Path) -> SiteStore {
         let parse = |p: &Path| -> Option<SiteStore> {

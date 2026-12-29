@@ -13,7 +13,11 @@ pub async fn hosts_status(app: AppHandle) -> Result<HostsStatus, AppError> {
 
 #[tauri::command(rename_all = "snake_case")]
 pub async fn hosts_sync(app: AppHandle) -> Result<HostsSyncResult, AppError> {
-    blocking(&app, |_app, state| crate::hosts::sync_via_elevated(state)).await
+    blocking(&app, |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
+        crate::hosts::sync_via_elevated(state)
+    })
+    .await
 }
 
 /// 以管理员身份打开 hosts 文件编辑（程序默认管理员启动，子进程 notepad 继承管理员令牌，保存 hosts 不会拒绝访问）。

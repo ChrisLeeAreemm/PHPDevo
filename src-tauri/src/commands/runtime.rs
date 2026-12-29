@@ -62,6 +62,16 @@ pub async fn runtime_install(
             return Err(AppError::runtime("该运行时正在安装中，请稍候"));
         }
     }
+    // 全局独占闸门：在 spawn 前获取并 move 进后台任务，整个安装期间（含 PHP 安装完成后自动补装
+    // php-cgi-spawner 与写 shim）持续持有；任务结束（成功/失败/取消/panic 展开）时守卫随任务
+    // future 一起 Drop 释放。获取失败则回滚已登记的 installing 标记。
+    let op_guard = match crate::ops::try_acquire(crate::ops::OpKind::Runtime) {
+        Ok(g) => g,
+        Err(e) => {
+            state.installing.lock().remove(&key);
+            return Err(e);
+        }
+    };
     state
         .install_cancels
         .lock()
@@ -71,6 +81,8 @@ pub async fn runtime_install(
     let id2 = id.clone();
     let ver2 = version.clone();
     tauri::async_runtime::spawn(async move {
+        // 守卫绑定在任务最外层局部变量：覆盖安装、自动补装与事件收尾全过程
+        let _op = op_guard;
         let res = crate::downloader::install_with_cancel(&app2, &id2, ver2, cancel).await;
         {
             let st = app2.state::<AppState>();
@@ -134,6 +146,7 @@ pub async fn runtime_uninstall(
     version: Option<String>,
 ) -> Result<(), AppError> {
     blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Runtime)?;
         let manifest = state.manifest.read().clone();
         let entry = manifest.resolve(&id, version.as_deref())?;
         let vk = entry.variant_key.clone();
@@ -253,6 +266,7 @@ pub async fn runtime_import_local(
     version: Option<String>,
 ) -> Result<InstallReport, AppError> {
     blocking(&app, move |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Runtime)?;
         let variant_key = {
             let m = state.manifest.read();
             let r = m.resolve(&id, version.as_deref())?;
@@ -484,6 +498,7 @@ pub async fn runtime_config_save(
     content: String,
 ) -> Result<RuntimeConfigContent, AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
         let path = resolve_config_file(state, &id, &version, &file)?;
         if content.len() > 4 * 1024 * 1024 {
             return Err(AppError::runtime("配置文件内容过大（上限 4 MB）"));
@@ -510,6 +525,7 @@ pub async fn runtime_config_reset(
     file: String,
 ) -> Result<RuntimeConfigContent, AppError> {
     blocking(&app, move |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
         let path = resolve_config_file(state, &id, &version, &file)?;
         state.set_config_customized(&path, false)?;
         match id.as_str() {

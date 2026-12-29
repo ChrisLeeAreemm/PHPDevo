@@ -54,6 +54,7 @@ pub async fn ssl_ca_status(app: AppHandle) -> Result<CaStatus, AppError> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn ssl_ca_trust(app: AppHandle) -> Result<CaStatus, AppError> {
     blocking(&app, |app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
         let (cer_path, thumbprint) = crate::ssl::ensure_ca(state)?;
         crate::platform::add_cert_to_root_store(&cer_path, &thumbprint)?;
         // 旧版自签证书 / CA 变更后重新签发全部 HTTPS 站点证书
@@ -81,6 +82,7 @@ pub async fn ssl_ca_trust(app: AppHandle) -> Result<CaStatus, AppError> {
 #[tauri::command(rename_all = "snake_case")]
 pub async fn ssl_ca_untrust(app: AppHandle) -> Result<CaStatus, AppError> {
     blocking(&app, |_app, state| {
+        let _op = crate::ops::try_acquire(crate::ops::OpKind::Config)?;
         let thumbprint = crate::ssl::ca_thumbprint(state).unwrap_or_default();
         if !thumbprint.is_empty() {
             crate::platform::remove_cert_from_root_store(&thumbprint)?;

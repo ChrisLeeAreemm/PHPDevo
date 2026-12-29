@@ -11,8 +11,8 @@ use crate::state::AppState;
 use crate::supervisor::spawn::SpawnSpec;
 
 use super::{
-    db_admin_args, display_cmd, mariadb_admin_exe, mariadb_client_exe, write_config, DbEngine,
-    PostStart, ServiceSpec, StopStrategy,
+    db_admin_args, db_admin_env, display_cmd, mariadb_admin_exe, mariadb_client_exe, write_config,
+    DbEngine, PostStart, ServiceSpec, StopStrategy,
 };
 
 pub fn port_of(state: &AppState, engine: DbEngine) -> u16 {
@@ -196,15 +196,10 @@ pub fn spec(state: &AppState, engine: DbEngine) -> Result<ServiceSpec, AppError>
         OsString::from(format!("--defaults-file={}", ini.display())),
         OsString::from("--console"),
     ];
-    let stop = match engine {
-        DbEngine::Mysql => StopStrategy::DbShutdown {
-            exe: admin_exe(paths, engine),
-            args: db_admin_args(port, &password, "shutdown"),
-        },
-        DbEngine::MariaDb => StopStrategy::DbShutdown {
-            exe: admin_exe(paths, engine),
-            args: db_admin_args(port, &password, "shutdown"),
-        },
+    let stop = StopStrategy::DbShutdown {
+        exe: admin_exe(paths, engine),
+        args: db_admin_args(port, "shutdown"),
+        env: db_admin_env(&password),
     };
     let cwd = exe.parent().unwrap_or(Path::new(".")).to_path_buf();
     Ok(ServiceSpec {
@@ -397,7 +392,22 @@ pub fn ensure_native_root_auth_best_effort(state: &AppState, engine: DbEngine) {
     }
 }
 
-/// 创建数据库：名称严格校验 `^[A-Za-z0-9_]{1,64}$`，参数数组传递（无 shell）。
+/// 建库 SQL 的客户端参数（密码不进入命令行，改由 `MYSQL_PWD` 环境变量传入）。
+fn create_database_args(port: u16, name: &str) -> Vec<OsString> {
+    let sql = format!(
+        "CREATE DATABASE IF NOT EXISTS `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
+    );
+    vec![
+        OsString::from("-h127.0.0.1"),
+        OsString::from(format!("-P{port}")),
+        OsString::from("-uroot"),
+        OsString::from("-e"),
+        OsString::from(sql),
+    ]
+}
+
+/// 创建数据库：名称严格校验 `^[A-Za-z0-9_]{1,64}$`，参数数组传递（无 shell）；
+/// root 密码通过 `MYSQL_PWD` 环境变量传递，不出现在进程命令行中。
 pub fn create_database(state: &AppState, engine: DbEngine, name: &str) -> Result<(), AppError> {
     let re = regex::Regex::new(r"^[A-Za-z0-9_]{1,64}$").unwrap();
     if !re.is_match(name) {
@@ -405,8 +415,8 @@ pub fn create_database(state: &AppState, engine: DbEngine, name: &str) -> Result
             "数据库名称只允许字母、数字、下划线，长度 1-64",
         ));
     }
-    let id = engine.proc_id();
-    if !state.is_running(&id) {
+    // 受管进程（Job 模式）与 Windows 服务模式均可建库：统一走 db_is_running 判定
+    if !db_is_running(state, engine) {
         return Err(AppError::runtime(format!(
             "{} 未运行，请先启动服务",
             engine.label()
@@ -416,18 +426,13 @@ pub fn create_database(state: &AppState, engine: DbEngine, name: &str) -> Result
     let port = port_of(state, engine);
     let password = state.settings.read().db_root_password.clone();
     let client = client_exe(paths, engine);
-    let sql = format!(
-        "CREATE DATABASE IF NOT EXISTS `{name}` CHARACTER SET utf8mb4 COLLATE utf8mb4_general_ci;"
-    );
-    let args = vec![
-        OsString::from("-h127.0.0.1"),
-        OsString::from(format!("-P{port}")),
-        OsString::from("-uroot"),
-        OsString::from(format!("-p{password}")),
-        OsString::from("-e"),
-        OsString::from(sql),
-    ];
-    let out = crate::platform::run_capture(&client, &args, Duration::from_secs(20))?;
+    let args = create_database_args(port, name);
+    let out = crate::platform::run_capture_with_env(
+        &client,
+        &args,
+        &[("MYSQL_PWD".to_string(), password)],
+        Duration::from_secs(20),
+    )?;
     if !out.status.success() {
         return Err(AppError::runtime(format!(
             "创建数据库失败：{}",
@@ -435,4 +440,85 @@ pub fn create_database(state: &AppState, engine: DbEngine, name: &str) -> Result
         )));
     }
     Ok(())
+}
+
+/// 数据库是否处于运行态：受管进程表（Job 模式）或 Windows 服务模式（`QueryServiceStatus`）均可识别。
+pub fn db_is_running(state: &AppState, engine: DbEngine) -> bool {
+    if state.is_running(&engine.proc_id()) {
+        return true;
+    }
+    crate::services::system_service::query_by_kind(engine.name()).1 == "RUNNING"
+}
+
+/// 密码经 `MYSQL_PWD` 传入，不进命令行参数。
+pub fn wait_db_ready(
+    state: &AppState,
+    engine: DbEngine,
+    timeout: Duration,
+) -> Result<(), AppError> {
+    let paths = &state.paths;
+    let port = port_of(state, engine);
+    let password = state.settings.read().db_root_password.clone();
+    let admin = match engine {
+        DbEngine::Mysql => paths.mysql_bin("mysqladmin.exe"),
+        DbEngine::MariaDb => mariadb_admin_exe(paths),
+    };
+    let args = vec![
+        OsString::from("-h127.0.0.1"),
+        OsString::from(format!("-P{port}")),
+        OsString::from("-uroot"),
+        OsString::from("ping"),
+    ];
+    let deadline = Instant::now() + timeout;
+    let mut last = String::new();
+    while Instant::now() < deadline {
+        if !db_is_running(state, engine) {
+            last = "数据库进程未运行".to_string();
+        } else {
+            match crate::platform::run_capture_with_env(
+                &admin,
+                &args,
+                &[("MYSQL_PWD".to_string(), password.clone())],
+                Duration::from_secs(4),
+            ) {
+                Ok(out) if out.status.success() => return Ok(()),
+                Ok(out) => last = tail_text(&crate::platform::output_text(&out), 200),
+                Err(e) => last = e.message(),
+            }
+        }
+        std::thread::sleep(Duration::from_millis(500));
+    }
+    Err(AppError::runtime(format!(
+        "{} 在 {} 秒内未就绪：{}",
+        engine.label(),
+        timeout.as_secs(),
+        if last.is_empty() {
+            "等待超时".into()
+        } else {
+            last
+        }
+    )))
+}
+
+#[cfg(test)]
+mod create_database_tests {
+    use super::*;
+
+    #[test]
+    fn create_database_args_never_contain_password() {
+        let args = create_database_args(3306, "demo_db");
+        let joined: Vec<String> = args
+            .iter()
+            .map(|a| a.to_string_lossy().to_string())
+            .collect();
+        assert!(joined.iter().any(|a| a == "-P3306"));
+        assert!(joined.iter().any(|a| a == "-uroot"));
+        assert!(joined
+            .iter()
+            .any(|a| a.contains("CREATE DATABASE IF NOT EXISTS `demo_db`")));
+        assert!(
+            !joined.iter().any(|a| a.starts_with("-p")),
+            "密码不应出现在命令行: {joined:?}"
+        );
+    }
 }

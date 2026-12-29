@@ -277,10 +277,15 @@ async function afterLogClear() {
         <p>站点：{{ site?.name ?? siteId }}</p>
       </div>
       <span class="spacer" />
-      <button v-if="site" class="btn" title="在文件资源管理器中显示站点根目录" @click="revealPath(site.root)">
-        <Icon name="folder" :size="14" /> 在文件资源管理器中显示
+      <button
+        type="button"
+        class="btn btn-icon site-back-btn"
+        title="返回列表"
+        aria-label="返回列表"
+        @click="router.push('/sites')"
+      >
+        <Icon name="chevron-left" :size="16" />
       </button>
-      <button class="btn" @click="router.push('/sites')">返回列表</button>
     </div>
 
     <div v-if="loading" class="empty"><span class="spin" /> 正在加载…</div>
@@ -525,3 +530,15 @@ async function afterLogClear() {
     </template>
   </div>
 </template>
+
+<style scoped>
+.site-back-btn {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  width: 32px;
+  height: 32px;
+  padding: 0;
+  border-radius: 9px;
+}
+</style>

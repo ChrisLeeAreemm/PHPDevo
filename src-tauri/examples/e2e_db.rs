@@ -155,9 +155,10 @@ fn main() {
     );
 
     // 5) 优雅关闭（与 StopStrategy::DbShutdown 一致）
-    if let StopStrategy::DbShutdown { exe, args } = &spec.stop {
+    if let StopStrategy::DbShutdown { exe, args, env } = &spec.stop {
         let os_args: Vec<OsString> = args.iter().map(OsString::from).collect();
-        let out = platform::run_capture(exe, &os_args, Duration::from_secs(20)).unwrap();
+        let out =
+            platform::run_capture_with_env(exe, &os_args, env, Duration::from_secs(20)).unwrap();
         check(out.status.success(), "mysqladmin shutdown 返回成功");
     }
     let mut exited = false;

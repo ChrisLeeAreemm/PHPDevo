@@ -3,10 +3,15 @@ import { invoke } from '@tauri-apps/api/core';
 import type {
   ActionResult,
   AppInfo,
+  BackupCreateReport,
+  BackupInspect,
+  BackupList,
+  BackupOptions,
   CaStatus,
   CliPhpStatus,
   CliRuntimeChoice,
   ComposerResult,
+  ComposerTargetInfo,
   DetectedEnv,
   EngineKind,
   HostsStatus,
@@ -30,14 +35,23 @@ import type {
   ProjectDetection,
   RecoveryReport,
   ReloadReport,
+  RestoreReport,
   RuntimeConfigContent,
   RuntimeConfigGroup,
   RuntimeStatus,
+  ScaffoldCancelResult,
+  ScaffoldPreflight,
+  ScaffoldReport,
+  ScaffoldRequest,
+  ScaffoldTaskSnapshot,
+  FrameworkSpec,
   ServiceStatus,
   ServiceTaskResult,
   Settings,
   SettingsPatch,
   Site,
+  SiteDeleteOptions,
+  SiteDeleteReport,
   SystemResources,
   SiteConfigView,
   SiteInput,
@@ -107,6 +121,8 @@ export const api = {
   siteCreate: (input: SiteInput) => invoke<Site>('site_create', { input }),
   siteUpdate: (id: string, patch: SitePatch) => invoke<Site>('site_update', { id, patch }),
   siteDelete: (id: string) => invoke<void>('site_delete', { id }),
+  siteDeleteWithOptions: (id: string, options: SiteDeleteOptions) =>
+    invoke<SiteDeleteReport>('site_delete_with_options', { id, options }),
   siteOpenUrl: (id: string) => invoke<void>('site_open_url', { id }),
   siteGetConfig: (id: string) => invoke<SiteConfigView>('site_get_config', { id }),
   siteLogs: (id: string) => invoke<LogFile[]>('site_logs', { id }),
@@ -159,7 +175,28 @@ export const api = {
   // composer
   composerRun: (site_id: string, args: string[]) =>
     invoke<ComposerResult>('composer_run', { site_id, args }),
+  composerRunInDir: (dir: string, args: string[]) =>
+    invoke<ComposerResult>('composer_run_in_dir', { dir, args }),
+  composerTargetInfo: (site_id: string | null, dir: string | null) =>
+    invoke<ComposerTargetInfo>('composer_target_info', { site_id, dir }),
   composerInstall: () => invoke<InstallTicket>('composer_install'),
+
+  // scaffold（B6 一键创建框架项目）
+  scaffoldCatalog: () => invoke<FrameworkSpec[]>('scaffold_catalog'),
+  scaffoldPreflight: (request: ScaffoldRequest) =>
+    invoke<ScaffoldPreflight>('scaffold_preflight', { request }),
+  scaffoldCreate: (request: ScaffoldRequest) =>
+    invoke<ScaffoldReport>('scaffold_create', { request }),
+  scaffoldCancel: (task_id: string) => invoke<ScaffoldCancelResult>('scaffold_cancel', { task_id }),
+  scaffoldTask: () => invoke<ScaffoldTaskSnapshot | null>('scaffold_task'),
+
+  // backup（B3 一键备份 / 恢复）
+  backupList: () => invoke<BackupList>('backup_list'),
+  backupCreate: (options: BackupOptions) => invoke<BackupCreateReport>('backup_create', { options }),
+  backupInspect: (path: string) => invoke<BackupInspect>('backup_inspect', { path }),
+  backupRestore: (path: string, restore_databases: boolean) =>
+    invoke<RestoreReport>('backup_restore', { path, restore_databases }),
+  backupDelete: (path: string) => invoke<void>('backup_delete', { path }),
 
   // migrate（从 phpStudy / XAMPP / Wamp / Laragon / 宝塔 等导入）
   migrateScan: (extra_roots?: string[]) =>

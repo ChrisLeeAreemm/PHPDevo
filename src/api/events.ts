@@ -2,12 +2,15 @@
 import { listen, type UnlistenFn } from '@tauri-apps/api/event';
 import type {
   AppErrorPayload,
+  BackupProgress,
   ComposerOutput,
   DownloadProgress,
   EngineKind,
   InstallReport,
   MigrateDbProgress,
   Notice,
+  ScaffoldOutput,
+  ScaffoldProgress,
   ServiceStatus,
 } from '../types/models';
 
@@ -41,4 +44,16 @@ export function onComposerOutput(handler: (o: ComposerOutput) => void): Promise<
 
 export function onMigrateDbProgress(handler: (p: MigrateDbProgress) => void): Promise<UnlistenFn> {
   return listen<MigrateDbProgress>('migrate://db-progress', (e) => handler(e.payload));
+}
+
+export function onBackupProgress(handler: (p: BackupProgress) => void): Promise<UnlistenFn> {
+  return listen<BackupProgress>('backup://progress', (e) => handler(e.payload));
+}
+
+export function onScaffoldProgress(handler: (p: ScaffoldProgress) => void): Promise<UnlistenFn> {
+  return listen<ScaffoldProgress>('scaffold://progress', (e) => handler(e.payload));
+}
+
+export function onScaffoldOutput(handler: (o: ScaffoldOutput) => void): Promise<UnlistenFn> {
+  return listen<ScaffoldOutput>('scaffold://output', (e) => handler(e.payload));
 }
