@@ -283,7 +283,7 @@ pub async fn site_delete(app: AppHandle, id: String) -> Result<(), AppError> {
     blocking(&app, move |app, state| {
         let _op = crate::ops::try_acquire(crate::ops::OpKind::Site)?;
         delete_site_internal(
-            &app,
+            app,
             state,
             &id,
             SiteDeleteOptions {
@@ -304,7 +304,7 @@ pub async fn site_delete_with_options(
 ) -> Result<SiteDeleteReport, AppError> {
     blocking(&app, move |app, state| {
         let _op = crate::ops::try_acquire(crate::ops::OpKind::Site)?;
-        delete_site_internal(&app, state, &id, options)
+        delete_site_internal(app, state, &id, options)
     })
     .await
 }
