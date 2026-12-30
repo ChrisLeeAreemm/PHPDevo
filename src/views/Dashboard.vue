@@ -573,7 +573,7 @@ async function createDb() {
                 在 PATH 中排在前面，终端仍会优先调用它。
               </div>
               <div class="tiny muted">
-                PHPDevo 会自动把 {{ cliStatus.bin_dir }} 提到系统 PATH 最前；若持续出现，请以管理员身份重新打开 PHPDevo。
+                PHPDevo 会自动把当前 PHP 运行时与 bin 提到系统 PATH 最前；若持续出现，请以管理员身份重新打开 PHPDevo。
               </div>
             </div>
           </div>
