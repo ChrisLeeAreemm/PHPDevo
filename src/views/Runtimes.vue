@@ -129,6 +129,16 @@ const srcModal = reactive({
   saving: false,
 });
 
+// 下载源地址很长：表格里缩略为主机名（完整地址见悬停提示与「修改」弹窗）
+function shortSourceUrl(url: string): string {
+  try {
+    const u = new URL(url);
+    return u.pathname && u.pathname !== '/' ? `${u.host}/…` : u.host;
+  } catch {
+    return url.length > 28 ? `${url.slice(0, 26)}…` : url;
+  }
+}
+
 function openSourceEditor(r: RuntimeStatus) {
   srcModal.key = `${r.id}:${r.version}`;
   srcModal.label = versionLabel(r);
@@ -689,7 +699,7 @@ const vcredistRuntimeInstalled = computed(() => app.prereq?.vcredist_ok ?? false
                 <div>{{ r.target.replace('{version}', r.version).replace('{php_version}', r.version) }}</div>
                 <div class="rt-source">
                   <span class="rt-source-label">下载源</span>
-                  <span class="rt-source-url" :title="r.download_url">{{ r.download_url }}</span>
+                  <span class="rt-source-url" :title="r.download_url">{{ shortSourceUrl(r.download_url) }}</span>
                   <span v-if="r.download_customized" class="badge badge-amber tiny">自定义</span>
                   <button type="button" class="link-btn" @click="openSourceEditor(r)">修改</button>
                 </div>
@@ -1045,6 +1055,7 @@ const vcredistRuntimeInstalled = computed(() => app.prereq?.vcredist_ok ?? false
   margin-top: 4px;
   font-family: inherit;
   max-width: 100%;
+  min-width: 0;
 }
 .rt-source-label {
   flex-shrink: 0;

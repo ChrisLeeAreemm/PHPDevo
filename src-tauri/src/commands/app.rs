@@ -375,6 +375,7 @@ pub async fn settings_update(app: AppHandle, patch: SettingsPatch) -> Result<Set
         crate::services::composer::ensure_bat(state)?;
         crate::services::phpmyadmin::write_config_if_installed(state)?;
         crate::cli::write_shims(state)?;
+        crate::cli::self_heal_path(state);
         Ok(next)
     })
     .await

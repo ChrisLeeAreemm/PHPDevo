@@ -199,6 +199,11 @@ export interface CliPhpStatus {
   bin_dir: string;
   shim_ready: boolean;
   path_enabled: boolean;
+  system_path_enabled: boolean;
+  resolved_php: string | null;
+  resolved_display: string | null;
+  shadowed_by: string | null;
+  command_ready: boolean;
 }
 
 export interface DiskInfo {

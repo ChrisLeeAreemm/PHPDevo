@@ -120,6 +120,8 @@ pub fn run() {
                 let _ = services::composer::ensure_bat(&state);
                 let _ = services::phpmyadmin::write_config_if_installed(&state);
                 let _ = cli::write_shims(&state);
+                // 自检自修 PATH 优先级：已开启全局命令时自动把 bin 提到系统 PATH 最前
+                cli::self_heal_path(&state);
             }
             #[cfg(not(feature = "e2e"))]
             if let Err(e) = tray::setup(&handle) {

@@ -1,10 +1,14 @@
-//! 命令行 PHP：按所选版本生成 `bin/php.cmd` / `php.bat` / `php` 转发脚本，
-//! 并支持把 `bin` 目录加入（或移出）当前用户 PATH（用户显式操作才修改，不动系统 PATH）。
+//! 命令行 PHP：按所选版本生成 `bin/php.cmd` / `php.bat` / `php` 转发脚本。
+//! 全局命令开启时把 `bin` 放到**系统** PATH 最前（Windows 合并 PATH 时系统段始终在用户段之前，
+//! 只改用户 PATH 会被系统 PATH 里的旧 PHP——如 phpstudy——抢先）；关闭时同时从系统/用户 PATH 移除。
 
-use std::path::Path;
+use std::ffi::OsString;
+use std::path::{Path, PathBuf};
 use std::process::Command;
+use std::time::Duration;
 
-use winreg::enums::{RegType, HKEY_CURRENT_USER, KEY_READ, KEY_WRITE};
+use serde_json::{json, Value};
+use winreg::enums::{RegType, HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WRITE};
 use winreg::RegKey;
 
 use crate::error::AppError;
@@ -75,18 +79,11 @@ pub fn write_shims(state: &AppState) -> Result<Option<String>, AppError> {
             }
         }
     }
-    // 已开启全局命令时确保 bin 位于 PATH 最前（旧版本曾追加到末尾，会被系统里已有的旧 PHP 抢先命中）
-    let bin = state.paths.bin_dir();
-    if path_enabled(&bin) {
-        let target = normalize_entry(&bin.to_string_lossy());
-        let first = read_user_path();
-        let first_is_bin = first.split(';').next().map(normalize_entry) == Some(target);
-        if !first_is_bin {
-            let _ = set_user_path_enabled(&bin, true);
-        }
-    }
     Ok(eff)
 }
+
+/// 系统（HKLM）环境变量注册表子键。
+const MACHINE_ENV_SUBKEY: &str = r"SYSTEM\CurrentControlSet\Control\Session Manager\Environment";
 
 fn normalize_entry(s: &str) -> String {
     s.trim()
@@ -122,6 +119,112 @@ pub fn remove_path_entry(current: &str, bin: &Path) -> String {
         .filter(|e| !e.trim().is_empty() && normalize_entry(e) != target)
         .collect::<Vec<_>>()
         .join(";")
+}
+
+/// `bin` 是否已是 PATH 中的第一个有效条目。
+pub fn path_entry_is_first(current: &str, bin: &Path) -> bool {
+    let target = normalize_entry(&bin.to_string_lossy());
+    current
+        .split(';')
+        .find(|e| !e.trim().is_empty())
+        .map(|e| normalize_entry(e) == target)
+        .unwrap_or(false)
+}
+
+/// 展开 `%VAR%`（不认识的变量原样保留），用于读取注册表里的原始 PATH。
+pub fn expand_env_vars(input: &str) -> String {
+    let chars: Vec<char> = input.chars().collect();
+    let mut out = String::with_capacity(input.len());
+    let mut i = 0;
+    while i < chars.len() {
+        if chars[i] == '%' {
+            if let Some(rel) = chars[i + 1..].iter().position(|c| *c == '%') {
+                let name: String = chars[i + 1..i + 1 + rel].iter().collect();
+                if !name.is_empty() && !name.contains('%') {
+                    if let Ok(v) = std::env::var(&name) {
+                        out.push_str(&v);
+                        i += rel + 2;
+                        continue;
+                    }
+                }
+            }
+        }
+        out.push(chars[i]);
+        i += 1;
+    }
+    out
+}
+
+/// 进程实际生效的 PATH 搜索顺序：系统 PATH 在前、用户 PATH 在后。
+pub fn effective_path_entries(machine_raw: &str, user_raw: &str) -> Vec<String> {
+    let mut out = Vec::new();
+    for raw in [machine_raw, user_raw] {
+        let expanded = expand_env_vars(raw);
+        for e in expanded.split(';') {
+            let t = e.trim().trim_matches('"').trim();
+            if !t.is_empty() {
+                out.push(t.to_string());
+            }
+        }
+    }
+    out
+}
+
+fn pathext_list() -> Vec<String> {
+    std::env::var("PATHEXT")
+        .ok()
+        .map(|s| {
+            s.split(';')
+                .map(|e| e.trim().to_ascii_lowercase())
+                .filter(|e| e.starts_with('.') && e.len() > 1)
+                .collect::<Vec<_>>()
+        })
+        .filter(|v| !v.is_empty())
+        .unwrap_or_else(|| {
+            vec![
+                ".com".to_string(),
+                ".exe".to_string(),
+                ".bat".to_string(),
+                ".cmd".to_string(),
+            ]
+        })
+}
+
+/// 模拟 cmd/PowerShell 的命令查找：按目录顺序查找，目录内按 PATHEXT 顺序匹配 `php<ext>`。
+pub fn find_php_in_paths(dirs: &[String], exts: &[String]) -> Option<PathBuf> {
+    for dir in dirs {
+        let d = Path::new(dir);
+        for ext in exts {
+            let cand = d.join(format!("php{ext}"));
+            if cand.is_file() {
+                return Some(cand);
+            }
+        }
+    }
+    None
+}
+
+pub fn resolve_external_php_with(machine_raw: &str, user_raw: &str) -> Option<PathBuf> {
+    let dirs = effective_path_entries(machine_raw, user_raw);
+    find_php_in_paths(&dirs, &pathext_list())
+}
+
+/// 按当前注册表中的系统 + 用户 PATH 解析终端里 `php` 实际会命中的文件。
+pub fn resolve_external_php() -> Option<PathBuf> {
+    resolve_external_php_with(&read_machine_path(), &read_user_path())
+}
+
+/// 命中的 `php` 是否就是 PHPDevo 在 `bin` 下生成的转发脚本。
+pub fn is_our_shim(path: &Path, bin: &Path) -> bool {
+    let name = path
+        .file_name()
+        .and_then(|s| s.to_str())
+        .unwrap_or("")
+        .to_ascii_lowercase();
+    let name_ok = name == "php" || name.starts_with("php.");
+    let parent_ok = path.parent().map(|d| normalize_entry(&d.to_string_lossy()))
+        == Some(normalize_entry(&bin.to_string_lossy()));
+    name_ok && parent_ok
 }
 
 fn decode_reg_string(rv: &winreg::RegValue) -> String {
@@ -206,8 +309,120 @@ pub fn set_user_path_enabled(bin: &Path, enabled: bool) -> Result<bool, AppError
     Ok(path_contains_entry(&next, bin))
 }
 
+fn read_machine_path_raw() -> Result<Option<winreg::RegValue>, AppError> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let env = hklm
+        .open_subkey_with_flags(MACHINE_ENV_SUBKEY, KEY_READ)
+        .map_err(|e| AppError::runtime(format!("读取系统环境变量失败：{e}")))?;
+    Ok(env.get_raw_value("Path").ok())
+}
+
+/// 读取系统（HKLM）PATH 原始值（不展开 `%VAR%`）。
+pub fn read_machine_path() -> String {
+    read_machine_path_raw()
+        .ok()
+        .flatten()
+        .map(|rv| decode_reg_string(&rv))
+        .unwrap_or_default()
+}
+
+/// 将 `bin` 目录置于系统（HKLM）PATH 最前或从中移除；需管理员权限。
+/// 保留原值类型（REG_EXPAND_SZ 等），只增删目标条目。
+pub fn set_machine_path_enabled(bin: &Path, enabled: bool) -> Result<bool, AppError> {
+    let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
+    let env = hklm
+        .open_subkey_with_flags(MACHINE_ENV_SUBKEY, KEY_READ | KEY_WRITE)
+        .map_err(|e| AppError::runtime(format!("打开系统环境变量失败（需要管理员权限）：{e}")))?;
+    let raw = env.get_raw_value("Path").ok();
+    let (current, vtype) = match &raw {
+        Some(rv) => (decode_reg_string(rv), rv.vtype.clone()),
+        None => (String::new(), RegType::REG_EXPAND_SZ),
+    };
+    let next = if enabled {
+        add_path_entry(&current, bin)
+    } else {
+        remove_path_entry(&current, bin)
+    };
+    if raw.is_none() || next != current {
+        let value = winreg::RegValue {
+            bytes: encode_reg_string(&next),
+            vtype,
+        };
+        env.set_raw_value("Path", &value)
+            .map_err(|e| AppError::runtime(format!("写入系统环境变量失败：{e}")))?;
+        broadcast_env_change();
+    }
+    Ok(path_contains_entry(&next, bin))
+}
+
+fn read_php_version(exe: &Path) -> Option<String> {
+    let out = crate::platform::run_capture(
+        exe,
+        &[OsString::from("-r"), OsString::from("echo PHP_VERSION;")],
+        Duration::from_secs(5),
+    )
+    .ok()?;
+    let s = crate::platform::output_text(&out);
+    if s.is_empty() {
+        None
+    } else {
+        Some(s)
+    }
+}
+
+/// 自检并修复全局 php 命令优先级：
+/// 只要全局命令处于开启状态（系统或用户 PATH 中存在 bin，含旧版本只写用户 PATH 的情况），
+/// 就自动把 bin 提到系统 PATH 最前，并清理用户 PATH 里的旧条目。
+/// 仅在当前进程已提权时执行；返回是否发生了修改。
+pub fn self_heal_path(state: &AppState) -> bool {
+    if !crate::platform::is_elevated() {
+        return false;
+    }
+    let bin = state.paths.bin_dir();
+    let user = read_user_path();
+    let machine = read_machine_path();
+    let enabled = path_contains_entry(&user, &bin) || path_contains_entry(&machine, &bin);
+    if !enabled {
+        return false;
+    }
+    let mut changed = false;
+    if !path_entry_is_first(&machine, &bin) {
+        match set_machine_path_enabled(&bin, true) {
+            Ok(_) => changed = true,
+            Err(e) => {
+                tracing::warn!("自检修复系统 PATH 失败：{e}");
+                return false;
+            }
+        }
+    }
+    if path_contains_entry(&user, &bin) {
+        match set_user_path_enabled(&bin, false) {
+            Ok(_) => changed = true,
+            Err(e) => tracing::warn!("清理用户 PATH 旧条目失败：{e}"),
+        }
+    }
+    changed
+}
+
+/// 管理员任务 `cli-path-sync`：同步系统 PATH 中的 bin 条目。
+pub fn elevated_path_sync(req: &Value) -> Result<Value, AppError> {
+    let bin_s = req["bin"].as_str().unwrap_or("");
+    let bin = PathBuf::from(bin_s);
+    let valid = bin.is_absolute()
+        && bin
+            .file_name()
+            .and_then(|s| s.to_str())
+            .is_some_and(|s| s.eq_ignore_ascii_case("bin"));
+    if !valid {
+        return Err(AppError::runtime("非法的程序目录参数"));
+    }
+    let enabled = req["enabled"].as_bool().unwrap_or(true);
+    let now = set_machine_path_enabled(&bin, enabled)?;
+    Ok(json!({ "enabled": now }))
+}
+
 pub fn path_enabled(bin: &Path) -> bool {
-    path_contains_entry(&read_user_path(), bin)
+    path_contains_entry(&read_user_path(), bin) || path_contains_entry(&read_machine_path(), bin)
 }
 
 pub fn status(state: &AppState) -> CliPhpStatus {
@@ -219,23 +434,32 @@ pub fn status(state: &AppState) -> CliPhpStatus {
         .as_ref()
         .map(|v| state.paths.php_exe(v).is_file() && bin.join("php.cmd").is_file())
         .unwrap_or(false);
-    let effective_display = effective.as_ref().and_then(|v| {
-        let out = crate::platform::run_capture(
-            &state.paths.php_exe(v),
-            &[
-                std::ffi::OsString::from("-r"),
-                std::ffi::OsString::from("echo PHP_VERSION;"),
-            ],
-            std::time::Duration::from_secs(5),
-        )
-        .ok()?;
-        let s = crate::platform::output_text(&out).trim().to_string();
-        if s.is_empty() {
-            None
-        } else {
-            Some(s)
-        }
-    });
+    let effective_display = effective
+        .as_ref()
+        .and_then(|v| read_php_version(&state.paths.php_exe(v)));
+
+    let user_path = read_user_path();
+    let machine_path = read_machine_path();
+    let user_enabled = path_contains_entry(&user_path, &bin);
+    let system_path_enabled = path_contains_entry(&machine_path, &bin);
+    let path_enabled = user_enabled || system_path_enabled;
+    let resolved = resolve_external_php_with(&machine_path, &user_path);
+    let resolved_is_ours = resolved
+        .as_ref()
+        .map(|p| is_our_shim(p, &bin))
+        .unwrap_or(false);
+    let command_ready = shim_ready && path_enabled && resolved_is_ours;
+    // 已启用但仍被更靠前的其它 PHP 抢先：把抢先者告知前端，便于提示与一键修复
+    let shadowed_by = if path_enabled && shim_ready && !resolved_is_ours {
+        resolved.as_ref().map(|p| p.to_string_lossy().to_string())
+    } else {
+        None
+    };
+    let resolved_display = match &resolved {
+        Some(_) if resolved_is_ours => effective_display.clone(),
+        Some(p) => read_php_version(p),
+        None => None,
+    };
     CliPhpStatus {
         selected: settings.cli_php_version.clone(),
         effective,
@@ -243,12 +467,18 @@ pub fn status(state: &AppState) -> CliPhpStatus {
         installed,
         bin_dir: bin.to_string_lossy().to_string(),
         shim_ready,
-        path_enabled: path_enabled(&bin),
+        path_enabled,
+        system_path_enabled,
+        resolved_php: resolved.map(|p| p.to_string_lossy().to_string()),
+        resolved_display,
+        shadowed_by,
+        command_ready,
     }
 }
 
 pub fn open_terminal(state: &AppState, shell: &str) -> Result<(), AppError> {
     write_shims(state)?;
+    self_heal_path(state);
     let bin = state.paths.bin_dir();
     let bin_s = bin.to_string_lossy().to_string();
     // 直接把 bin 放到子进程 PATH 最前面，确保覆盖用户环境里已配置的其它 PHP
@@ -339,5 +569,103 @@ mod tests {
         let removed = remove_path_entry(&added, &bin);
         assert_eq!(removed, orig);
         assert!(!path_contains_entry(&removed, &bin));
+    }
+
+    #[test]
+    fn path_entry_is_first_checks_first_non_empty_entry() {
+        let bin = PathBuf::from(r"E:\PHPDevo\bin");
+        assert!(path_entry_is_first(r#"E:\PHPDevo\bin;C:\Windows"#, &bin));
+        assert!(path_entry_is_first(
+            r#" ;"E:\PHPDevo\bin";C:\Windows"#,
+            &bin
+        ));
+        assert!(!path_entry_is_first(r"C:\php;E:\PHPDevo\bin", &bin));
+        assert!(!path_entry_is_first("", &bin));
+    }
+
+    #[test]
+    fn expand_env_vars_handles_known_and_unknown() {
+        std::env::set_var("PHPDEVO_CLI_TEST_VAR", "hello");
+        assert_eq!(
+            expand_env_vars(r"%PHPDEVO_CLI_TEST_VAR%\world"),
+            "hello\\world"
+        );
+        // 未知变量原样保留，未闭合的 % 也不 panic
+        assert_eq!(
+            expand_env_vars(r"%PHPDEVO_NOT_EXIST_VAR%"),
+            r"%PHPDEVO_NOT_EXIST_VAR%"
+        );
+        assert_eq!(expand_env_vars("100% done"), "100% done");
+    }
+
+    #[test]
+    fn effective_path_puts_machine_before_user() {
+        let dirs = effective_path_entries(r#" C:\Windows ; "D:\php\bin" "#, r"C:\Tools;");
+        assert_eq!(
+            dirs,
+            vec![
+                r"C:\Windows".to_string(),
+                r"D:\php\bin".to_string(),
+                r"C:\Tools".to_string()
+            ]
+        );
+    }
+
+    #[test]
+    fn resolve_php_follows_merged_path_order_and_detects_shim() {
+        let base = std::env::temp_dir().join("phpdevo-cli-resolve-test");
+        let _ = std::fs::remove_dir_all(&base);
+        let machine_dir = base.join("machine");
+        let user_dir = base.join("user");
+        let bin_dir = base.join("bin");
+        for d in [&machine_dir, &user_dir, &bin_dir] {
+            std::fs::create_dir_all(d).unwrap();
+        }
+        std::fs::write(machine_dir.join("php.exe"), b"dummy").unwrap();
+        std::fs::write(user_dir.join("php.exe"), b"dummy").unwrap();
+        std::fs::write(bin_dir.join("php.cmd"), b"dummy").unwrap();
+        let exts: Vec<String> = vec![".com".into(), ".exe".into(), ".bat".into(), ".cmd".into()];
+
+        // 旧问题：bin 只在用户 PATH，系统 PATH 中的旧 PHP 永远先命中
+        let dirs = effective_path_entries(
+            &machine_dir.to_string_lossy(),
+            &format!("{};{}", user_dir.display(), bin_dir.display()),
+        );
+        let hit = find_php_in_paths(&dirs, &exts).unwrap();
+        assert_eq!(
+            normalize_entry(&hit.to_string_lossy()),
+            normalize_entry(&machine_dir.join("php.exe").to_string_lossy())
+        );
+        assert!(!is_our_shim(&hit, &bin_dir));
+
+        // 修复后：bin 位于系统 PATH 最前，命中 shim（无需 php.exe）
+        let dirs = effective_path_entries(
+            &format!("{};{}", bin_dir.display(), machine_dir.display()),
+            &user_dir.to_string_lossy(),
+        );
+        let hit = find_php_in_paths(&dirs, &exts).unwrap();
+        assert_eq!(
+            normalize_entry(&hit.to_string_lossy()),
+            normalize_entry(&bin_dir.join("php.cmd").to_string_lossy())
+        );
+        assert!(is_our_shim(&hit, &bin_dir));
+        assert!(is_our_shim(&bin_dir.join("php.bat"), &bin_dir));
+        assert!(!is_our_shim(&user_dir.join("php.cmd"), &bin_dir));
+
+        let _ = std::fs::remove_dir_all(&base);
+    }
+
+    #[test]
+    fn elevated_path_sync_rejects_non_bin_paths() {
+        assert!(elevated_path_sync(&json!({
+            "bin": r"C:\Windows\System32",
+            "enabled": true
+        }))
+        .is_err());
+        assert!(elevated_path_sync(&json!({
+            "bin": "relative\\bin",
+            "enabled": true
+        }))
+        .is_err());
     }
 }

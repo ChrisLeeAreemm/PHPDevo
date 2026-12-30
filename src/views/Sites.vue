@@ -226,7 +226,6 @@ function remove(site: Site) {
               <span v-if="s.address_mode === 'hosts'" class="badge">域名</span>
               <span v-else class="badge badge-amber">端口 {{ s.listen_port }}</span>
               <span v-if="s.https_enabled" class="badge badge-green" style="margin-left: 4px">HTTPS{{ s.force_https ? ' 强制' : '' }}</span>
-              <div v-if="s.hosts.length" class="tiny muted break" style="margin-top: 3px">{{ s.hosts.join(', ') }}</div>
             </td>
             <td>
               <div class="site-status-toggle">

@@ -14,6 +14,7 @@ const DASHBOARD_NAV: PageNavItem[] = [
 const SETTINGS_NAV: PageNavItem[] = [
   { id: 'sec-appearance', label: '外观' },
   { id: 'sec-data', label: '数据目录与运行环境' },
+  { id: 'sec-composer', label: 'Composer 镜像源' },
   { id: 'sec-storage', label: '存储与缓存' },
   { id: 'sec-ports', label: '端口设置' },
   { id: 'sec-startup', label: '启动与性能' },

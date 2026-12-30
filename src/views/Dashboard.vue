@@ -65,13 +65,17 @@ async function setCliVersion(version: string) {
   cliBusy.value = true;
   try {
     cliStatus.value = await api.cliPhpSet(version);
-    app.toast(
-      'success',
-      '命令行 PHP 已切换',
-      cliStatus.value.effective
-        ? `当前生效：PHP ${cliStatus.value.effective_display ?? cliStatus.value.effective}`
-        : '',
-    );
+    const st = cliStatus.value;
+    const ver = st.effective_display ?? st.effective ?? '';
+    if (st.command_ready) {
+      app.toast('success', '命令行 PHP 已切换', `终端 php → PHP ${ver}（已打开的终端需重新打开）`);
+    } else if (st.shadowed_by) {
+      app.toast('warn', '已切换，但命令行被其它 PHP 抢先', `PATH 中 ${st.shadowed_by} 排在前面，请以管理员身份运行 PHPDevo 后重试`);
+    } else if (!st.path_enabled) {
+      app.toast('warn', '已切换所选版本', '尚未启用全局 php 命令，终端中暂不生效');
+    } else {
+      app.toast('success', '已切换所选版本', 'PHP 转发脚本已更新');
+    }
   } catch (e) {
     app.toast('error', '切换命令行 PHP 失败', errText(e));
   } finally {
@@ -85,15 +89,28 @@ async function toggleCliPath() {
   cliBusy.value = true;
   try {
     cliStatus.value = await api.cliPhpPathSet(enable);
-    app.toast(
-      'success',
-      enable ? '已启用全局 php 命令' : '已移除全局 php 命令',
-      enable ? '新打开的终端与工具即可直接使用 php' : '',
-    );
+    const st = cliStatus.value;
+    if (!enable) {
+      app.toast('success', '已移除全局 php 命令', '系统与用户 PATH 中的 PHPDevo 条目已清理');
+    } else if (st.command_ready) {
+      app.toast('success', '已启用全局 php 命令', '新打开终端运行 php 即为所选版本（已打开的终端需重开）');
+    } else if (st.shadowed_by) {
+      app.toast('warn', '已启用，但命令行被其它 PHP 抢先', `PATH 中 ${st.shadowed_by} 排在前面，请以管理员身份运行 PHPDevo 后重试`);
+    } else {
+      app.toast('success', '已启用全局 php 命令');
+    }
   } catch (e) {
     app.toast('error', '操作失败', errText(e));
   } finally {
     cliBusy.value = false;
+  }
+}
+
+async function openCliTerminal(shell: 'cmd' | 'ps') {
+  try {
+    await api.cliOpenTerminal(shell);
+  } catch (e) {
+    app.toast('error', '打开终端失败', errText(e));
   }
 }
 
@@ -505,8 +522,14 @@ async function createDb() {
         <div class="card-title">
           <BrandIcon id="php" :size="18" /> 命令行 PHP
           <span class="spacer" />
-          <span v-if="cliStatus?.effective" class="badge badge-green">
-            当前生效：PHP {{ cliStatus.effective_display ?? cliStatus.effective }}
+          <span v-if="cliStatus?.command_ready" class="badge badge-green">
+            终端 php → PHP {{ cliStatus.effective_display ?? cliStatus.effective }}
+          </span>
+          <span v-else-if="cliStatus?.path_enabled && cliStatus.installed.length > 0" class="badge badge-red">
+            命令行 php 未指向所选版本
+          </span>
+          <span v-else-if="cliStatus && cliStatus.installed.length > 0" class="badge">
+            全局 php 命令未启用
           </span>
         </div>
         <div v-if="!cliStatus" class="tiny muted">正在读取…</div>
@@ -532,12 +555,34 @@ async function createDb() {
               class="btn btn-sm"
               :class="cliStatus.path_enabled ? '' : 'btn-primary'"
               :disabled="cliBusy"
-              :title="cliStatus.path_enabled ? '点击移除全局 php 命令' : '点击启用全局 php 命令'"
+              :title="cliStatus.path_enabled ? '点击移除全局 php 命令' : '点击启用全局 php 命令（写入系统 PATH 最前）'"
               @click="toggleCliPath"
             >
               <span v-if="cliBusy" class="spin" />
               {{ cliStatus.path_enabled ? '已启用全局 php 命令' : '启用全局 php 命令' }}
             </button>
+            <button class="btn btn-sm" :disabled="cliBusy" title="打开命令提示符（PATH 已指向所选 PHP）" @click="openCliTerminal('cmd')">
+              打开终端
+            </button>
+          </div>
+          <div v-if="cliStatus.path_enabled && cliStatus.shadowed_by" class="alert alert-warn">
+            <div class="cli-alert-body">
+              <div>
+                <b>命令行 PHP 切换未生效：</b>{{ cliStatus.shadowed_by
+                }}<template v-if="cliStatus.resolved_display">（PHP {{ cliStatus.resolved_display }}）</template>
+                在 PATH 中排在前面，终端仍会优先调用它。
+              </div>
+              <div class="tiny muted">
+                PHPDevo 会自动把 {{ cliStatus.bin_dir }} 提到系统 PATH 最前；若持续出现，请以管理员身份重新打开 PHPDevo。
+              </div>
+            </div>
+          </div>
+          <div v-else-if="!cliStatus.path_enabled" class="tiny muted">
+            <template v-if="cliStatus.resolved_php">终端当前命中的是 {{ cliStatus.resolved_php }}；</template>
+            启用全局 php 命令后，新打开终端里的 php 将指向所选版本（已打开的终端需重新打开）。
+          </div>
+          <div v-else-if="cliStatus.command_ready" class="tiny muted">
+            已打开的终端 / IDE 需重新打开后生效。
           </div>
         </div>
       </div>

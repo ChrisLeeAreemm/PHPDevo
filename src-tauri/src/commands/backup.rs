@@ -810,6 +810,7 @@ fn rebuild_configs_after_restore(state: &AppState) -> Vec<String> {
     if let Err(e) = crate::cli::write_shims(state) {
         warnings.push(format!("重新生成命令行 shim 失败：{}", e.message()));
     }
+    crate::cli::self_heal_path(state);
     for msg in crate::ssl::reconcile_https_sites(state) {
         warnings.push(format!("HTTPS 证书：{msg}"));
     }

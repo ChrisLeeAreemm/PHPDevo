@@ -149,7 +149,18 @@ pub struct CliPhpStatus {
     pub installed: Vec<String>,
     pub bin_dir: String,
     pub shim_ready: bool,
+    /// bin 是否已加入用户或系统 PATH
     pub path_enabled: bool,
+    /// bin 是否位于系统（HKLM）PATH（能覆盖系统级旧 PHP）
+    pub system_path_enabled: bool,
+    /// 合并 PATH（系统 + 用户）中 `php` 实际命中的文件
+    pub resolved_php: Option<String>,
+    /// 实际命中文件对应的 PHP 版本（可读取时）
+    pub resolved_display: Option<String>,
+    /// 已启用但仍被更靠前的其它 PHP 抢先时的命中路径
+    pub shadowed_by: Option<String>,
+    /// 终端里运行 `php` 是否确实指向所选版本
+    pub command_ready: bool,
 }
 
 #[derive(Clone, Debug, Serialize)]

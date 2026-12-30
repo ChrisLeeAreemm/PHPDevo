@@ -252,6 +252,7 @@ pub async fn runtime_uninstall(
                 let _ = crate::state::atomic_write_json(&state.paths.settings_path(), &next);
             }
             let _ = crate::cli::write_shims(state);
+            let _ = crate::cli::self_heal_path(state);
         }
         Ok(())
     })

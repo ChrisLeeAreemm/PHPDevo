@@ -1,6 +1,7 @@
 <script setup lang="ts">
 import { computed, onMounted, reactive, ref, watch } from 'vue';
 import Icon from '../components/Icon.vue';
+import BrandIcon from '../components/BrandIcon.vue';
 import StatusBadge from '../components/StatusBadge.vue';
 import { api } from '../api/ipc';
 import { AUTOSTART_PRESETS, PORT_PRESETS, SPAWNER_PRESETS } from '../presets';
@@ -436,8 +437,20 @@ async function uninstallService(kind: string) {
         <dt>系统</dt>
         <dd>Windows build {{ app.info?.os_build }} · VC++ 运行库 {{ app.info?.vcredist ?? '未检测到' }}</dd>
       </dl>
-      <div class="field" style="max-width: 460px; margin-top: 12px">
-        <label for="set-composer-mirror">Composer 镜像源</label>
+      <div class="row-wrap" style="margin-top: 12px">
+        <button class="btn btn-sm" @click="api.appOpenDir('root')"><Icon name="folder" :size="13" /> 打开根目录</button>
+        <button class="btn btn-sm" @click="api.appOpenDir('logs')">打开 logs</button>
+        <button class="btn btn-sm" @click="api.appOpenDir('www')">打开 www</button>
+        <button class="btn btn-sm" @click="api.appOpenDir('config')">打开 config</button>
+        <button class="btn btn-sm" @click="api.appOpenDir('state')">打开 state</button>
+      </div>
+    </div>
+
+    <!-- Composer 镜像源 -->
+    <div id="sec-composer" class="card">
+      <div class="card-title"><BrandIcon id="composer" :size="18" /> Composer 镜像源</div>
+      <div class="field" style="max-width: 460px">
+        <label for="set-composer-mirror">下载镜像源</label>
         <select id="set-composer-mirror" v-model="form.composer_mirror">
           <option value="auto">自动（推荐：腾讯云 → 阿里云 → 官方）</option>
           <option value="aliyun">阿里云</option>
@@ -445,13 +458,6 @@ async function uninstallService(kind: string) {
           <option value="official">官方</option>
         </select>
         <span class="hint">用于「创建项目」下载 Composer 依赖时的默认镜像源，不修改全局 Composer 配置；在创建向导中可按次覆盖。</span>
-      </div>
-      <div class="row-wrap" style="margin-top: 12px">
-        <button class="btn btn-sm" @click="api.appOpenDir('root')"><Icon name="folder" :size="13" /> 打开根目录</button>
-        <button class="btn btn-sm" @click="api.appOpenDir('logs')">打开 logs</button>
-        <button class="btn btn-sm" @click="api.appOpenDir('www')">打开 www</button>
-        <button class="btn btn-sm" @click="api.appOpenDir('config')">打开 config</button>
-        <button class="btn btn-sm" @click="api.appOpenDir('state')">打开 state</button>
       </div>
     </div>
 

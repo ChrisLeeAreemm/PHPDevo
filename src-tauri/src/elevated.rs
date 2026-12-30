@@ -108,6 +108,7 @@ pub fn dispatch_local(task: &str, req: &Value) -> Result<Value, AppError> {
         "service-start" => crate::services::system_service::start_stop(req, true)?,
         "service-stop" => crate::services::system_service::start_stop(req, false)?,
         "vcredist-install" => crate::platform::install_vcredist(req)?,
+        "cli-path-sync" => crate::cli::elevated_path_sync(req)?,
         other => return Err(AppError::runtime(format!("unknown elevated task: {other}"))),
     };
     Ok(out)

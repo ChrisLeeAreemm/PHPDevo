@@ -571,10 +571,6 @@ function phpLabel(ver: string): string {
       <div>
         <p>选择框架，填写项目名称与访问方式，自动完成依赖安装、站点登记与数据库配置。</p>
       </div>
-      <span class="spacer" />
-      <button class="btn btn-sm" type="button" @click="goRuntimes">
-        <Icon name="runtimes" :size="13" /> 运行时
-      </button>
     </div>
 
     <!-- 步骤条 -->
@@ -641,12 +637,6 @@ function phpLabel(ver: string): string {
             </div>
             <span v-if="form.framework === spec.id" class="sc-frame-check"><Icon name="check" :size="13" /></span>
           </button>
-        </div>
-        <div class="notice-bar" style="margin-top: 14px">
-          <Icon name="info" :size="15" />
-          <span>
-            不确定选哪个？ThinkPHP 适合快速上手的中小型项目，Laravel 生态完善，Webman 是常驻内存的 CLI 项目（在「CLI 项目」中启动与停止）。
-          </span>
         </div>
       </template>
       <div class="sc-actions">
